@@ -3,3 +3,6 @@ streamlit
 easyocr
 ollama
 pandas
+PyMuPDF
+python-docx
+pydantic
