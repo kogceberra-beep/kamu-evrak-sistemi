@@ -1,138 +1,379 @@
-import sys
 import os
+import sys
 import time
-import streamlit as st
-import pandas as pd
 
+import pandas as pd
+import streamlit as st
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
-# -------------------------------------------------------------------
-# GERÇEK MOTOR BAĞLANTILARI
-# -------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# GERÇEK MOTOR BAĞLANTILARI (sistemdeki mevcut modüllerle birebir aynı
+# fonksiyon imzaları kullanılır; başka bir isim/parametre uydurulmamıştır)
+# ---------------------------------------------------------------------------
 from src.database.db_manager import get_filtered_documents, veriyi_kaydet, init_db
 from src.engine.rag_engine import dogrula_ve_guncelle
-from src.ocr.processor import evrak_oku  # Senin ocr modülündeki fonksiyon
+from src.ocr.processor import evrak_oku, OCROkumaHatasi
 
-# Veritabanını hazırla
+# ---------------------------------------------------------------------------
+# Sayfa Yapılandırması
+# ---------------------------------------------------------------------------
+st.set_page_config(
+    page_title="Agentix AI | Otonom Evrak Analiz Merkezi",
+    page_icon="▲",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
 init_db()
 
-st.set_page_config(page_title="Agentix AI - Teknofest 2026", layout="wide")
-
-# -------------------------------------------------------------------
-# CSS ve Görsel Ayarlar
-# -------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Tasarım Sistemi (CSS)
+# ---------------------------------------------------------------------------
 st.markdown("""
 <style>
-    .stApp { background-color: #020617; color: #F1F5F9; }
-    .card { background-color: #0F172A; padding: 20px; border-radius: 12px; border: 1px solid #1E293B; margin-bottom: 15px; }
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+    html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
+
+    .stApp {
+        background: radial-gradient(circle at 15% 0%, #111C33 0%, #05070D 55%);
+        color: #E7ECF3;
+    }
+
+    section[data-testid="stSidebar"] {
+        background-color: #070B14;
+        border-right: 1px solid #1B2436;
+    }
+
+    /* Başlık bloğu */
+    .agx-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 22px 28px;
+        margin-bottom: 22px;
+        border-radius: 16px;
+        background: linear-gradient(135deg, #101A30 0%, #0B1220 100%);
+        border: 1px solid #223051;
+    }
+    .agx-header h1 {
+        margin: 0;
+        font-size: 26px;
+        font-weight: 800;
+        letter-spacing: 0.5px;
+        color: #F8FAFC;
+    }
+    .agx-header p {
+        margin: 2px 0 0 0;
+        color: #8CA0C4;
+        font-size: 14px;
+    }
+    .agx-badge {
+        padding: 6px 14px;
+        border-radius: 999px;
+        background: rgba(34, 197, 94, 0.12);
+        border: 1px solid rgba(34, 197, 94, 0.35);
+        color: #4ADE80;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    /* Genel kart */
+    .agx-card {
+        background-color: #0D1526;
+        border: 1px solid #1E293F;
+        border-radius: 14px;
+        padding: 20px 22px;
+        margin-bottom: 16px;
+    }
+    .agx-card h3 {
+        margin-top: 0;
+        font-size: 15px;
+        text-transform: uppercase;
+        letter-spacing: 0.6px;
+        color: #93A5C7;
+        font-weight: 700;
+    }
+
+    /* KPI kutuları */
+    .agx-kpi { text-align: left; padding: 4px 2px; }
+    .agx-kpi .agx-kpi-value { font-size: 30px; font-weight: 800; color: #F8FAFC; line-height: 1.1; }
+    .agx-kpi .agx-kpi-label { font-size: 12.5px; color: #8CA0C4; margin-top: 4px; }
+
+    /* Durum / risk rozetleri */
+    .agx-pill {
+        display: inline-block;
+        padding: 3px 11px;
+        border-radius: 999px;
+        font-size: 12.5px;
+        font-weight: 700;
+    }
+    .agx-pill-uygun      { background: rgba(34,197,94,0.14);  color: #4ADE80; border: 1px solid rgba(34,197,94,0.35); }
+    .agx-pill-riskli     { background: rgba(239,68,68,0.14);  color: #F87171; border: 1px solid rgba(239,68,68,0.35); }
+    .agx-pill-beklemede  { background: rgba(148,163,184,0.14);color: #CBD5E1; border: 1px solid rgba(148,163,184,0.35); }
+    .agx-pill-tamamlandi { background: rgba(34,197,94,0.14);  color: #4ADE80; border: 1px solid rgba(34,197,94,0.35); }
+    .agx-pill-incelemede { background: rgba(251,146,60,0.14); color: #FB923C; border: 1px solid rgba(251,146,60,0.35); }
+    .agx-pill-reddedildi { background: rgba(239,68,68,0.14);  color: #F87171; border: 1px solid rgba(239,68,68,0.35); }
+
+    div[data-testid="stFileUploaderDropzone"] {
+        background-color: #0B1220;
+        border: 1.5px dashed #2B3A5C;
+        border-radius: 14px;
+    }
+
+    .stTabs [data-baseweb="tab-list"] { gap: 6px; }
+    .stTabs [data-baseweb="tab"] {
+        background-color: #0D1526;
+        border-radius: 10px 10px 0 0;
+        padding: 10px 18px;
+        color: #8CA0C4;
+    }
+    .stTabs [aria-selected="true"] { color: #F8FAFC !important; background-color: #16213A !important; }
+
+    hr { border-color: #1E293F; }
 </style>
 """, unsafe_allow_html=True)
 
-# Sidebar
-st.sidebar.title("▲ AGENTIX_AI")
-st.sidebar.markdown("---")
-st.sidebar.write("🌐 **Modül:** Otonom Mevzuat Analiz")
-st.sidebar.write("⚙️ **Versiyon:** v2.0.26")
-st.sidebar.write("🟢 **Sistem Durumu:** Çevrimiçi")
-st.sidebar.markdown("---")
 
-st.title("▲ AGENTIX_AI Kontrol Merkezi")
+# ---------------------------------------------------------------------------
+# Yardımcı Fonksiyonlar (Görsel)
+# ---------------------------------------------------------------------------
 
-# -------------------------------------------------------------------
-# İşleme Hattı (Pipeline) ve Dosya Yükleme
-# -------------------------------------------------------------------
-col1, col2 = st.columns([1, 2])
+def rozet(metin: str, sinif: str) -> str:
+    """Küçük renkli durum rozeti (pill) üretir."""
+    return f'<span class="agx-pill agx-pill-{sinif}">{metin}</span>'
 
-with col1:
-    st.subheader("Otonom Ajan Durumu")
-    st.markdown('<div class="card">', unsafe_allow_html=True)
-    st.progress(100, text="Sistem Hazır")
-    st.progress(100, text="Veritabanı Aktif")
-    st.progress(100, text="OCR ve LLM Motoru Beklemede")
-    st.markdown('</div>', unsafe_allow_html=True)
 
-with col2:
-    st.subheader("Evrak İşleme Hattı")
-    uploaded_file = st.file_uploader("Analiz edilecek evrak yükleyiniz", type=["pdf", "docx", "png", "jpg"])
+def durum_rozeti(durum: str) -> str:
+    eslesme = {
+        "Tamamlandı": ("Tamamlandı", "tamamlandi"),
+        "İncelemede": ("İncelemede", "incelemede"),
+        "Reddedildi": ("Reddedildi", "reddedildi"),
+    }
+    metin, sinif = eslesme.get(durum, (durum, "beklemede"))
+    return rozet(metin, sinif)
 
-    if uploaded_file:
-        # 1. Dosyayı diske geçici olarak kaydet
-        temp_dir = "temp_uploads"
-        os.makedirs(temp_dir, exist_ok=True)
-        file_path = os.path.join(temp_dir, uploaded_file.name)
 
-        with open(file_path, "wb") as f:
-            f.write(uploaded_file.getbuffer())
+def risk_rozeti(risk_durumu: str) -> str:
+    eslesme = {
+        "uygun": ("UYGUN", "uygun"),
+        "riskli": ("RİSKLİ", "riskli"),
+        "beklemede": ("BEKLEMEDE", "beklemede"),
+    }
+    metin, sinif = eslesme.get(risk_durumu, (str(risk_durumu).upper(), "beklemede"))
+    return rozet(metin, sinif)
 
-        # 2. Gerçek Pipeline'ı Çalıştır
-        with st.status("Yapay Zeka Ajanları Çalışıyor...", expanded=True) as status:
 
-            # Adım A: OCR Okuması
-            st.write("🔄 Adım 1: OCR Motoru evrakı çözümlüyor...")
-            ham_veri = evrak_oku(file_path)
-            time.sleep(0.5)  # Arayüzde akışı hissettirmek için kısa bekleme
+# ---------------------------------------------------------------------------
+# Üst Başlık
+# ---------------------------------------------------------------------------
+st.markdown("""
+<div class="agx-header">
+    <div>
+        <h1>▲ AGENTIX AI</h1>
+        <p>Otonom Evrak Analiz ve Mevzuat Uyum Merkezi</p>
+    </div>
+    <div class="agx-badge">🟢 Sistem Çevrimiçi</div>
+</div>
+""", unsafe_allow_html=True)
 
-            # Adım B: Ollama LLM Analizi
-            st.write("🔄 Adım 2: Ollama LLM ile KVKK ve Mevzuat analizi yapılıyor...")
-            analiz_sonucu = dogrula_ve_guncelle(ham_veri)
+# ---------------------------------------------------------------------------
+# Kenar Çubuğu
+# ---------------------------------------------------------------------------
+with st.sidebar:
+    st.markdown("### ▲ AGENTIX_AI")
+    st.caption("TEKNOFEST 2026 · Sürüm v2.1")
+    st.divider()
 
-            # Adım C: Sonuç Raporlama
-            if analiz_sonucu["durum"] == "basarili":
-                st.write(f"✅ Analiz Tamamlandı! Risk Durumu: **{analiz_sonucu['risk_durumu'].upper()}**")
+    st.markdown("**Ajan Hattı**")
+    st.markdown("🟢 Veri İstihracı (OCR)")
+    st.markdown("🟢 Mevzuat & KVKK Analizi (Ollama)")
+    st.markdown("🟢 Veritabanı Katmanı")
+    st.divider()
 
-                if analiz_sonucu["kvkk_hassas_veri_var"]:
-                    st.write("⚠️ **DİKKAT:** Belgede KVKK kapsamında hassas veri tespit edildi!")
+    # Arşivden hızlı özet (sidebar KPI) — mevcut kayıtlar üzerinden hesaplanır
+    try:
+        _ozet_kayitlar = get_filtered_documents()
+    except Exception:
+        _ozet_kayitlar = []
 
-                if analiz_sonucu["uyari_listesi"]:
-                    for uyari in analiz_sonucu["uyari_listesi"]:
-                        st.write(f"🔸 Uyarı: {uyari}")
-            else:
-                # NOT: durum != "basarili" HER ZAMAN geri dönülemez bir hata
-                # anlamına gelmez. Örneğin Ollama'ya erişilemediğinde,
-                # rag_engine.py belgeyi bilinçli olarak "riskli" işaretleyip
-                # yine de kaydedilebilir bir "veri" ile döner (Fail-Safe
-                # tasarım). Bu yüzden burada sadece bilgilendirici bir mesaj
-                # gösteriyoruz; kayıt adımını (aşağıda) engellemiyoruz.
-                st.write(f"⚠️ Mevzuat kontrolü tam tamamlanamadı: {analiz_sonucu.get('hata_mesaji')}")
-                if analiz_sonucu.get("risk_durumu"):
-                    st.write(f"Belge güvenlik amacıyla **{analiz_sonucu['risk_durumu'].upper()}** olarak işaretlendi.")
+    toplam_evrak = len(_ozet_kayitlar)
+    incelemede_sayisi = sum(1 for k in _ozet_kayitlar if k[4] == "İncelemede")
 
-            status.update(label="Otonom Analiz Tamamlandı!", state="complete")
+    st.markdown("**Arşiv Özeti**")
+    st.metric("Toplam Evrak", toplam_evrak)
+    st.metric("İncelemede Bekleyen", incelemede_sayisi)
+    st.caption("🛡️ Tüm analizler yerel LLM (Ollama) ile yapılır; veri dışarı çıkmaz.")
 
-        # 3. Veritabanına Kayıt
-        # NOT: Yalnızca durum=="basarili" DEĞİL, "veri" dolu olduğu HER
-        # senaryoda kayıt denenir. Çünkü rag_engine.py'nin Fail-Safe
-        # tasarımı gereği (örn. Ollama'ya erişilemediği durumda), belge
-        # bilinçli olarak 'riskli' işaretlenip yine de "veri" alanında
-        # doldurulmuş olarak döner -- amaç, bu belgenin sessizce
-        # atlanması değil, insan denetimine düşmek üzere arşive/veritabanına
-        # kaydedilmesidir (bkz. proje README'sindeki Fail-Safe ilkesi).
-        if analiz_sonucu.get("veri"):
-            # Senin rag_engine'den dönen "veri" sözlüğünü veritabanına gönderiyoruz
-            basarili_mi = veriyi_kaydet(analiz_sonucu["veri"])
+# ---------------------------------------------------------------------------
+# Sekmeler: Evrak İşleme  |  Arşiv & Analitik
+# ---------------------------------------------------------------------------
+tab_islem, tab_arsiv = st.tabs(["📥 Evrak İşleme", "🗄️ Arşiv & Analitik"])
 
-            if basarili_mi:
-                st.success(f"Tebrikler! '{uploaded_file.name}' başarıyla işlendi ve arşivlendi.")
-                st.balloons()
-            else:
-                st.error("Analiz yapıldı ancak veritabanına kaydedilirken bir hata oluştu.")
-        else:
-            st.error("Belge işlenemedi, kaydedilecek veri üretilemedi.")
+# =============================================================================
+# SEKME 1 — EVRAK İŞLEME
+# =============================================================================
+with tab_islem:
+    col_yukle, col_ozet = st.columns([1.3, 1])
+
+    with col_yukle:
+        st.markdown('<div class="agx-card"><h3>Evrak Yükle</h3>', unsafe_allow_html=True)
+        uploaded_file = st.file_uploader(
+            "PDF, Word (.docx) veya görsel (.png / .jpg) formatında bir evrak seçin",
+            type=["pdf", "docx", "png", "jpg"],
+            label_visibility="collapsed",
+        )
+        st.markdown("</div>", unsafe_allow_html=True)
+
+        if uploaded_file:
+            # 1) Dosyayı geçici olarak diske kaydet
+            temp_dir = "temp_uploads"
+            os.makedirs(temp_dir, exist_ok=True)
+            file_path = os.path.join(temp_dir, uploaded_file.name)
+            with open(file_path, "wb") as f:
+                f.write(uploaded_file.getbuffer())
+
+            # 2) Gerçek pipeline'ı çalıştır (her adım kendi try/except'i ile
+            #    korunur ki OCR/LLM/DB hatalarından biri tüm arayüzü
+            #    çökertmesin, kullanıcıya anlaşılır bir mesaj gösterilsin).
+            with st.status("Yapay Zeka Ajanları Çalışıyor...", expanded=True) as status:
+                ham_veri = None
+                analiz_sonucu = None
+
+                st.write("🔎 **Adım 1/3 — OCR:** Evrak metni çözümleniyor...")
+                try:
+                    ham_veri = evrak_oku(file_path)
+                    st.write(f"✅ Metin başarıyla çıkarıldı (güven skoru: **{ham_veri.guven_skoru:.2f}**).")
+                except OCROkumaHatasi as e:
+                    status.update(label="OCR aşamasında durduruldu", state="error")
+                    st.error(f"📄 Evrak okunamadı: {e}")
+                except Exception as e:
+                    status.update(label="Beklenmeyen hata (OCR)", state="error")
+                    st.error(f"Beklenmeyen bir hata oluştu: {e}")
+
+                if ham_veri is not None:
+                    time.sleep(0.4)
+                    st.write("🧠 **Adım 2/3 — Mevzuat & KVKK Analizi:** Ollama ile denetleniyor...")
+                    try:
+                        analiz_sonucu = dogrula_ve_guncelle(ham_veri)
+                        if analiz_sonucu.get("durum") == "basarili":
+                            st.write(f"✅ Analiz tamamlandı — Risk Durumu: {risk_rozeti(analiz_sonucu['risk_durumu'])}", unsafe_allow_html=True)
+                        else:
+                            # durum != "basarili" HER ZAMAN geri dönülemez bir
+                            # hata anlamına gelmez: rag_engine.py, Ollama'ya
+                            # erişilemediğinde dahi belgeyi güvenlik amacıyla
+                            # "riskli" işaretleyip kullanılabilir bir "veri"
+                            # ile döner (Fail-Safe tasarım). Bu yüzden akışı
+                            # durdurmuyoruz, sadece durumu açıkça bildiriyoruz.
+                            st.warning(f"⚠️ Mevzuat kontrolü tam tamamlanamadı: {analiz_sonucu.get('hata_mesaji')}")
+                            if analiz_sonucu.get("risk_durumu"):
+                                st.write(f"Belge güvenlik amacıyla {risk_rozeti(analiz_sonucu['risk_durumu'])} olarak işaretlendi.", unsafe_allow_html=True)
+
+                        if analiz_sonucu.get("kvkk_hassas_veri_var"):
+                            st.error("🔒 **DİKKAT:** Belgede KVKK kapsamında hassas veri tespit edildi!")
+
+                        for uyari in analiz_sonucu.get("uyari_listesi", []):
+                            st.write(f"🔸 {uyari}")
+
+                    except Exception as e:
+                        status.update(label="Beklenmeyen hata (Mevzuat Analizi)", state="error")
+                        st.error(f"Mevzuat analizi sırasında beklenmeyen bir hata oluştu: {e}")
+
+                if analiz_sonucu and analiz_sonucu.get("veri"):
+                    time.sleep(0.3)
+                    st.write("💾 **Adım 3/3 — Kayıt:** Sonuçlar veritabanına yazılıyor...")
+                    try:
+                        # rag_engine.py'nin "kvkk_hassas_veri_var" ve
+                        # "uyari_listesi" alanları "veri" sözlüğünün DIŞINDA
+                        # döner; db_manager'ın bunları da kaydedebilmesi için
+                        # kayıttan önce "veri" içine taşınır.
+                        kayit_verisi = dict(analiz_sonucu["veri"])
+                        kayit_verisi["kvkk_hassas_veri_var"] = analiz_sonucu.get("kvkk_hassas_veri_var", False)
+                        kayit_verisi["uyari_listesi"] = analiz_sonucu.get("uyari_listesi", [])
+
+                        basarili_mi = veriyi_kaydet(kayit_verisi)
+                        if basarili_mi:
+                            status.update(label="Otonom Analiz Tamamlandı!", state="complete")
+                            st.write("✅ Kayıt başarıyla tamamlandı.")
+                        else:
+                            status.update(label="Kayıt başarısız", state="error")
+                            st.error("Analiz yapıldı ancak veritabanına kaydedilirken bir hata oluştu.")
+                    except Exception as e:
+                        status.update(label="Beklenmeyen hata (Kayıt)", state="error")
+                        st.error(f"Veritabanına kaydederken beklenmeyen bir hata oluştu: {e}")
+                elif ham_veri is not None:
+                    status.update(label="Kaydedilecek veri üretilemedi", state="error")
+                    st.error("Belge işlenemedi, kaydedilecek veri üretilemedi.")
+
+            if analiz_sonucu and analiz_sonucu.get("veri"):
+                st.success(f"'{uploaded_file.name}' başarıyla işlendi ve arşivlendi.")
+
+    with col_ozet:
+        st.markdown("""
+        <div class="agx-card">
+            <h3>Süreç Hakkında</h3>
+            <p style="color:#B7C3DC; font-size:14px; line-height:1.6;">
+                Yüklenen evrak sırasıyla <b>OCR</b> (metin çıkarma),
+                <b>yerel LLM tabanlı mevzuat/KVKK denetimi</b> ve
+                <b>veritabanı kaydı</b> aşamalarından geçer. Tüm analizler
+                kurum dışına veri çıkmadan, yerel olarak çalışan Ollama
+                modeliyle yapılır.
+            </p>
+        </div>
+        """, unsafe_allow_html=True)
+
+# =============================================================================
+# SEKME 2 — ARŞİV & ANALİTİK
+# =============================================================================
+with tab_arsiv:
+    st.markdown('<div class="agx-card"><h3>Filtreler</h3>', unsafe_allow_html=True)
+    f1, f2, f3 = st.columns(3)
+    with f1:
+        filtre_tur = st.multiselect(
+            "Evrak Türü", ["Dilekçe", "Genelge", "Resmi Yazı", "Tutanak", "İhbarname", "Resmi Yazışma"],
+            placeholder="Tümü",
+        )
+    with f2:
+        filtre_durum = st.multiselect(
+            "Durum", ["Tamamlandı", "İncelemede", "Reddedildi"], placeholder="Tümü",
+        )
+    with f3:
+        kurum_ara = st.text_input("Gönderen Kurum Ara", placeholder="Örn: Valilik, Belediye...")
+    st.markdown("</div>", unsafe_allow_html=True)
+
+    arşiv_verileri = get_filtered_documents(
+        evrak_turleri=filtre_tur or None,
+        durumlar=filtre_durum or None,
+        kurum_ara=kurum_ara,
+    )
+
+    k1, k2, k3 = st.columns(3)
+    with k1:
+        st.markdown(f"""<div class="agx-card agx-kpi"><div class="agx-kpi-value">{len(arşiv_verileri)}</div>
+        <div class="agx-kpi-label">FİLTREYE UYAN EVRAK</div></div>""", unsafe_allow_html=True)
+    with k2:
+        _incelemede = sum(1 for k in arşiv_verileri if k[4] == "İncelemede")
+        st.markdown(f"""<div class="agx-card agx-kpi"><div class="agx-kpi-value">{_incelemede}</div>
+        <div class="agx-kpi-label">İNCELEMEDE</div></div>""", unsafe_allow_html=True)
+    with k3:
+        _ort_guven = round(sum(k[5] for k in arşiv_verileri) / len(arşiv_verileri), 1) if arşiv_verileri else 0
+        st.markdown(f"""<div class="agx-card agx-kpi"><div class="agx-kpi-value">%{_ort_guven}</div>
+        <div class="agx-kpi-label">ORTALAMA GÜVEN SKORU</div></div>""", unsafe_allow_html=True)
+
+    st.markdown('<div class="agx-card"><h3>Evrak Arşivi</h3>', unsafe_allow_html=True)
+    if arşiv_verileri:
+        df = pd.DataFrame(
+            arşiv_verileri,
+            columns=["Evrak No", "Evrak Türü", "Gönderen Kurum", "İşlem Tarihi", "Durum", "Güven Skoru"],
+        )
+        df["Durum"] = df["Durum"].apply(durum_rozeti)
+        df["Güven Skoru"] = df["Güven Skoru"].astype(str) + "%"
+
+        st.write(df.to_html(escape=False, index=False), unsafe_allow_html=True)
+    else:
+        st.info("Kriterlere uyan evrak bulunamadı. Filtreleri temizleyip tekrar deneyebilirsiniz.")
+    st.markdown("</div>", unsafe_allow_html=True)
 
 st.markdown("---")
-
-# -------------------------------------------------------------------
-# Büyük Veri Arşivi
-# -------------------------------------------------------------------
-st.subheader("Büyük Veri Arşivi")
-arşiv_verileri = get_filtered_documents()
-
-if arşiv_verileri:
-    df = pd.DataFrame(arşiv_verileri, columns=["Evrak No", "Evrak Türü", "Gönderen Kurum", "İşlem Tarihi", "Durum", "Güven Skoru"])
-    # Varsa güven skoruna % ekle
-    if "Güven Skoru" in df.columns:
-        df["Güven Skoru"] = df["Güven Skoru"].astype(str) + "%"
-    st.dataframe(df, use_container_width=True)
-else:
-    st.info("Arşiv şu an boş. Sisteme işlenen belgeler burada listelenecektir.")
+st.caption("🏛️ AGENTIX_AI — TEKNOFEST Türkçe Doğal Dil İşleme Yarışması | © 2026")
