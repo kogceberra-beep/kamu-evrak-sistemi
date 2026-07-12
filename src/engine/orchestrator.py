@@ -1,12 +1,3 @@
-"""
-src/engine/orchestrator.py
-
-Agentix_AI - Ajan Orkestrasyon Katmani (Gercek Entegrasyon)
-
-Bu modul, Streamlit arayuzunun tek bir noktadan cagirdigi,
-tum pipeline'i (OCR -> Mevzuat/RAG -> Veritabani) yoneten katmandir.
-`run_pipeline` bir GENERATOR olarak tasarlanmistir.
-"""
 
 import logging
 import time
