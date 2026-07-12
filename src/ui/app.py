@@ -169,6 +169,80 @@ def risk_rozeti(risk_durumu: str) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Basit Yönetici Yetkilendirmesi (Onayla / Reddet için)
+# ---------------------------------------------------------------------------
+# Parola öncelik sırası: .streamlit/secrets.toml > ADMIN_PASSWORD ortam
+# değişkeni > geliştirme varsayılanı ("agentix2026").
+# Bu, kullanıcı bazlı bir kimlik doğrulama DEĞİLDİR; sadece "Onayla/Reddet"
+# gibi kritik işlemleri paylaşılan bir parola arkasına kilitler.
+#
+# NOT: .streamlit/secrets.toml dosyasi proje KOKUNDE olmalidir
+# (app.py ile ayni seviyede DEGIL, proje kokunde .streamlit/ klasoru altinda)
+
+def _get_admin_password() -> str:
+    """Parolayi secrets.toml veya ortam degiskeninden okur."""
+    # 1. secrets.toml'dan dene (deploy edilmis uygulamalar icin)
+    try:
+        pw = st.secrets.get("ADMIN_PASSWORD")
+        if pw:
+            return str(pw).strip()
+    except Exception:
+        pass
+
+    # 2. Ortam degiskeninden dene (lokal gelistirme icin)
+    pw = os.environ.get("ADMIN_PASSWORD")
+    if pw:
+        return str(pw).strip()
+
+    # 3. Varsayilan (GELISTIRME ICIN - uretimde DEGISTIRIN)
+    return "agentix2026"
+
+
+# Parolayi yukle
+_ADMIN_PAROLA = _get_admin_password()
+
+
+def admin_yetkisi_var_mi() -> bool:
+    """
+    Oturumda yönetici yetkisi olup olmadigini doner. Yetki yoksa, kisa bir
+    parola formu cizer (form gonderilene kadar False doner).
+    """
+    if st.session_state.get("agx_admin_ok"):
+        return True
+
+    # Hata mesajini form disinda gostermek icin
+    hata_placeholder = st.empty()
+
+    with st.form("agx_admin_form", clear_on_submit=True, border=False):
+        c_parola, c_giris = st.columns([3, 1])
+        with c_parola:
+            girilen = st.text_input(
+                "Yonetici Parolasi",
+                type="password",
+                placeholder="Onaylama/Reddetme icin yonetici parolasi girin",
+                label_visibility="collapsed",
+                key="admin_parola_input"
+            )
+        with c_giris:
+            gonder = st.form_submit_button("🔓 Giris Yap", use_container_width=True)
+
+    if gonder:
+        # Bos parola kontrolu
+        if not girilen or not girilen.strip():
+            hata_placeholder.warning("⚠️ Lutfen parola girin.")
+            return False
+
+        # Parola dogrulama
+        if girilen.strip() == _ADMIN_PAROLA:
+            st.session_state["agx_admin_ok"] = True
+            st.rerun()
+        else:
+            hata_placeholder.error("❌ Parola hatali. Lutfen tekrar deneyin.")
+
+    return False
+
+
+# ---------------------------------------------------------------------------
 # Üst Başlık
 # ---------------------------------------------------------------------------
 st.markdown("""
@@ -399,31 +473,41 @@ with tab_arsiv:
     st.markdown('<div class="agx-card"><h3>Karar Bekleyen Evraklar</h3>', unsafe_allow_html=True)
     if bekleyen_kayitlar:
         st.markdown(
-            '<p style="color:#8CA0C4; font-size:13.5px; margin-top:-6px;">'
-            'Bu evraklar otonom analizden sonra insan kararı bekliyor. '
-            'Aşağıdan doğrudan onaylayabilir veya reddedebilirsiniz.</p>',
+            f'<p style="color:#8CA0C4; font-size:13.5px; margin-top:-6px;">'
+            f'<b>{len(bekleyen_kayitlar)} evrak</b> otonom analizden sonra insan kararı bekliyor. '
+            f'Onaylama/reddetme için yönetici parolası gerekir.</p>',
             unsafe_allow_html=True,
         )
-        for evrak_no, evrak_turu, kurum, islem_tarihi, durum, guven in bekleyen_kayitlar:
-            c_bilgi, c_durum, c_onay, c_red = st.columns([3, 1.4, 1, 1])
-            with c_bilgi:
-                st.markdown(f"**{evrak_no}** — {evrak_turu}  \n<span style='color:#8CA0C4; font-size:13px;'>{kurum} · {islem_tarihi} · Güven: %{guven}</span>", unsafe_allow_html=True)
-            with c_durum:
-                st.markdown(durum_rozeti(durum), unsafe_allow_html=True)
-            with c_onay:
-                if st.button("✅ Onayla", key=f"onayla_{evrak_no}", use_container_width=True):
-                    if durumu_guncelle(evrak_no, "Tamamlandı"):
-                        st.success(f"{evrak_no} → Tamamlandı olarak işaretlendi.")
-                        st.rerun()
-                    else:
-                        st.error("Durum güncellenemedi.")
-            with c_red:
-                if st.button("❌ Reddet", key=f"reddet_{evrak_no}", use_container_width=True):
-                    if durumu_guncelle(evrak_no, "Reddedildi"):
-                        st.warning(f"{evrak_no} → Reddedildi olarak işaretlendi.")
-                        st.rerun()
-                    else:
-                        st.error("Durum güncellenemedi.")
+
+        if admin_yetkisi_var_mi():
+            c_bilgi_ust, c_kilitle = st.columns([4, 1])
+            with c_bilgi_ust:
+                st.markdown('<span style="color:#4ADE80; font-size:13px;">🔓 Yönetici yetkisiyle işlem yapıyorsunuz.</span>', unsafe_allow_html=True)
+            with c_kilitle:
+                if st.button("🔒 Kilitle", use_container_width=True):
+                    st.session_state["agx_admin_ok"] = False
+                    st.rerun()
+
+            for evrak_no, evrak_turu, kurum, islem_tarihi, durum, guven in bekleyen_kayitlar:
+                c_bilgi, c_durum, c_onay, c_red = st.columns([3, 1.4, 1, 1])
+                with c_bilgi:
+                    st.markdown(f"**{evrak_no}** — {evrak_turu}  \n<span style='color:#8CA0C4; font-size:13px;'>{kurum} · {islem_tarihi} · Güven: %{guven}</span>", unsafe_allow_html=True)
+                with c_durum:
+                    st.markdown(durum_rozeti(durum), unsafe_allow_html=True)
+                with c_onay:
+                    if st.button("✅ Onayla", key=f"onayla_{evrak_no}", use_container_width=True):
+                        if durumu_guncelle(evrak_no, "Tamamlandı"):
+                            st.success(f"{evrak_no} → Tamamlandı olarak işaretlendi.")
+                            st.rerun()
+                        else:
+                            st.error("Durum güncellenemedi.")
+                with c_red:
+                    if st.button("❌ Reddet", key=f"reddet_{evrak_no}", use_container_width=True):
+                        if durumu_guncelle(evrak_no, "Reddedildi"):
+                            st.warning(f"{evrak_no} → Reddedildi olarak işaretlendi.")
+                            st.rerun()
+                        else:
+                            st.error("Durum güncellenemedi.")
     else:
         st.caption("🎉 Karar bekleyen evrak yok — tüm evraklar bir sonuca ulaşmış durumda.")
     st.markdown("</div>", unsafe_allow_html=True)
