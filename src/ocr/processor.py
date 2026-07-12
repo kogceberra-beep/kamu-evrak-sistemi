@@ -1,12 +1,3 @@
-"""
-src/ocr/processor.py
-
-Agentix_AI - Evrensel Veri İstihracı & OCR Modülü
-
-Görevi: Gelen evrakın türünü OTOMATİK ve GÜVENİLİR şekilde algılayıp
-ilgili motorla (EasyOCR, PyMuPDF, python-docx) metni çıkarmak ve
-`utils/schemas.py` sözleşmesine uygun `ResmiYazisma` nesnesi üretmek.
-"""
 
 import logging
 import os
