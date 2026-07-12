@@ -1,24 +1,3 @@
-"""
-src/engine/rag_engine.py
-
-Agentix_AI - Mevzuat Dogrulama ve RAG Motoru
-KVKK uyumlu, tamamen yerel calisan (Ollama) dogrulama motoru.
-
-Guvenlik Notu:
-    Bu modul ISTISNASIZ olarak yerel `ollama` kutuphanesini kullanir.
-    OpenAI, Gemini, Claude API veya benzeri herhangi bir bulut tabanli
-    LLM servisine baglanti YASAKTIR. Kisisel veriler (KVKK kapsaminda)
-    sirket sunuculari disina cikarilamaz.
-
-Sema Sozlesmesi (utils/schemas.py):
-    Ana nesne alanlari : belge_id, birim, icerik, risk_durumu, metadata
-    Alt (nested) alan   : metadata = { belge_tarihi, konu, evrak_turu }
-    risk_durumu baslangic degeri "beklemede" olur; bu motor tarafindan
-    "riskli" veya "uygun" olarak guncellenir.
-
-Entegrasyon Sozlesmesi:
-    dogrula_ve_guncelle(veri: ResmiYazisma) -> dict
-"""
 
 import json
 import logging
