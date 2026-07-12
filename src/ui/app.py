@@ -11,9 +11,10 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".
 # GERÇEK MOTOR BAĞLANTILARI (sistemdeki mevcut modüllerle birebir aynı
 # fonksiyon imzaları kullanılır; başka bir isim/parametre uydurulmamıştır)
 # ---------------------------------------------------------------------------
-from src.database.db_manager import get_filtered_documents, veriyi_kaydet, init_db
+from src.database.db_manager import get_filtered_documents, veriyi_kaydet, durumu_guncelle, init_db
 from src.engine.rag_engine import dogrula_ve_guncelle
 from src.ocr.processor import evrak_oku, OCROkumaHatasi
+from src.ui.assistant import render_ai_assistant
 
 # ---------------------------------------------------------------------------
 # Sayfa Yapılandırması
@@ -115,6 +116,7 @@ st.markdown("""
     .agx-pill-tamamlandi { background: rgba(34,197,94,0.14);  color: #4ADE80; border: 1px solid rgba(34,197,94,0.35); }
     .agx-pill-incelemede { background: rgba(251,146,60,0.14); color: #FB923C; border: 1px solid rgba(251,146,60,0.35); }
     .agx-pill-reddedildi { background: rgba(239,68,68,0.14);  color: #F87171; border: 1px solid rgba(239,68,68,0.35); }
+    .agx-pill-analizyok  { background: rgba(168,85,247,0.14); color: #C084FC; border: 1px solid rgba(168,85,247,0.35); }
 
     div[data-testid="stFileUploaderDropzone"] {
         background-color: #0B1220;
@@ -150,6 +152,7 @@ def durum_rozeti(durum: str) -> str:
         "Tamamlandı": ("Tamamlandı", "tamamlandi"),
         "İncelemede": ("İncelemede", "incelemede"),
         "Reddedildi": ("Reddedildi", "reddedildi"),
+        "Analiz Yapılamadı": ("Analiz Yapılamadı", "analizyok"),
     }
     metin, sinif = eslesme.get(durum, (durum, "beklemede"))
     return rozet(metin, sinif)
@@ -178,6 +181,10 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
+# Sağ alt köşede sabit AI asistan butonu (CSS ile konumlandığından
+# sayfanın herhangi bir yerinde çağrılabilir).
+render_ai_assistant()
+
 # ---------------------------------------------------------------------------
 # Kenar Çubuğu
 # ---------------------------------------------------------------------------
@@ -199,11 +206,11 @@ with st.sidebar:
         _ozet_kayitlar = []
 
     toplam_evrak = len(_ozet_kayitlar)
-    incelemede_sayisi = sum(1 for k in _ozet_kayitlar if k[4] == "İncelemede")
+    incelemede_sayisi = sum(1 for k in _ozet_kayitlar if k[4] in ("İncelemede", "Analiz Yapılamadı"))
 
     st.markdown("**Arşiv Özeti**")
     st.metric("Toplam Evrak", toplam_evrak)
-    st.metric("İncelemede Bekleyen", incelemede_sayisi)
+    st.metric("Karar Bekleyen", incelemede_sayisi)
     st.caption("🛡️ Tüm analizler yerel LLM (Ollama) ile yapılır; veri dışarı çıkmaz.")
 
 # ---------------------------------------------------------------------------
@@ -291,6 +298,12 @@ with tab_islem:
                         kayit_verisi = dict(analiz_sonucu["veri"])
                         kayit_verisi["kvkk_hassas_veri_var"] = analiz_sonucu.get("kvkk_hassas_veri_var", False)
                         kayit_verisi["uyari_listesi"] = analiz_sonucu.get("uyari_listesi", [])
+                        # "durum" == "basarili" değilse (örn. Ollama'ya
+                        # ulaşılamadı / LLM yanıtı ayrıştırılamadı),
+                        # db_manager bunu gerçek bir mevzuat riskiyle
+                        # karıştırmayıp ayrı ve dürüst bir "Analiz
+                        # Yapılamadı" durumuna yönlendirsin diye bildirilir.
+                        kayit_verisi["analiz_basarili"] = analiz_sonucu.get("durum") == "basarili"
 
                         basarili_mi = veriyi_kaydet(kayit_verisi)
                         if basarili_mi:
@@ -336,7 +349,7 @@ with tab_arsiv:
         )
     with f2:
         filtre_durum = st.multiselect(
-            "Durum", ["Tamamlandı", "İncelemede", "Reddedildi"], placeholder="Tümü",
+            "Durum", ["Tamamlandı", "İncelemede", "Reddedildi", "Analiz Yapılamadı"], placeholder="Tümü",
         )
     with f3:
         kurum_ara = st.text_input("Gönderen Kurum Ara", placeholder="Örn: Valilik, Belediye...")
@@ -353,9 +366,9 @@ with tab_arsiv:
         st.markdown(f"""<div class="agx-card agx-kpi"><div class="agx-kpi-value">{len(arşiv_verileri)}</div>
         <div class="agx-kpi-label">FİLTREYE UYAN EVRAK</div></div>""", unsafe_allow_html=True)
     with k2:
-        _incelemede = sum(1 for k in arşiv_verileri if k[4] == "İncelemede")
+        _incelemede = sum(1 for k in arşiv_verileri if k[4] in ("İncelemede", "Analiz Yapılamadı"))
         st.markdown(f"""<div class="agx-card agx-kpi"><div class="agx-kpi-value">{_incelemede}</div>
-        <div class="agx-kpi-label">İNCELEMEDE</div></div>""", unsafe_allow_html=True)
+        <div class="agx-kpi-label">KARAR BEKLEYEN</div></div>""", unsafe_allow_html=True)
     with k3:
         _ort_guven = round(sum(k[5] for k in arşiv_verileri) / len(arşiv_verileri), 1) if arşiv_verileri else 0
         st.markdown(f"""<div class="agx-card agx-kpi"><div class="agx-kpi-value">%{_ort_guven}</div>
@@ -373,6 +386,46 @@ with tab_arsiv:
         st.write(df.to_html(escape=False, index=False), unsafe_allow_html=True)
     else:
         st.info("Kriterlere uyan evrak bulunamadı. Filtreleri temizleyip tekrar deneyebilirsiniz.")
+    st.markdown("</div>", unsafe_allow_html=True)
+
+    # -------------------------------------------------------------------
+    # Karar Bekleyen Evraklar: "İncelemede" ya da "Analiz Yapılamadı"
+    # durumundaki evraklar burada bir insan kararıyla nihai bir sonuca
+    # (Tamamlandı / Reddedildi) bağlanır — böylece hiçbir evrak süresiz
+    # şekilde "incelemede" asılı kalmaz.
+    # -------------------------------------------------------------------
+    bekleyen_kayitlar = get_filtered_documents(durumlar=["İncelemede", "Analiz Yapılamadı"])
+
+    st.markdown('<div class="agx-card"><h3>Karar Bekleyen Evraklar</h3>', unsafe_allow_html=True)
+    if bekleyen_kayitlar:
+        st.markdown(
+            '<p style="color:#8CA0C4; font-size:13.5px; margin-top:-6px;">'
+            'Bu evraklar otonom analizden sonra insan kararı bekliyor. '
+            'Aşağıdan doğrudan onaylayabilir veya reddedebilirsiniz.</p>',
+            unsafe_allow_html=True,
+        )
+        for evrak_no, evrak_turu, kurum, islem_tarihi, durum, guven in bekleyen_kayitlar:
+            c_bilgi, c_durum, c_onay, c_red = st.columns([3, 1.4, 1, 1])
+            with c_bilgi:
+                st.markdown(f"**{evrak_no}** — {evrak_turu}  \n<span style='color:#8CA0C4; font-size:13px;'>{kurum} · {islem_tarihi} · Güven: %{guven}</span>", unsafe_allow_html=True)
+            with c_durum:
+                st.markdown(durum_rozeti(durum), unsafe_allow_html=True)
+            with c_onay:
+                if st.button("✅ Onayla", key=f"onayla_{evrak_no}", use_container_width=True):
+                    if durumu_guncelle(evrak_no, "Tamamlandı"):
+                        st.success(f"{evrak_no} → Tamamlandı olarak işaretlendi.")
+                        st.rerun()
+                    else:
+                        st.error("Durum güncellenemedi.")
+            with c_red:
+                if st.button("❌ Reddet", key=f"reddet_{evrak_no}", use_container_width=True):
+                    if durumu_guncelle(evrak_no, "Reddedildi"):
+                        st.warning(f"{evrak_no} → Reddedildi olarak işaretlendi.")
+                        st.rerun()
+                    else:
+                        st.error("Durum güncellenemedi.")
+    else:
+        st.caption("🎉 Karar bekleyen evrak yok — tüm evraklar bir sonuca ulaşmış durumda.")
     st.markdown("</div>", unsafe_allow_html=True)
 
 st.markdown("---")
