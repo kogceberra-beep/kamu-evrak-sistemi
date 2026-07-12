@@ -1,3 +1,12 @@
+"""
+src/engine/orchestrator.py
+
+Agentix_AI - Ajan Orkestrasyon Katmani (Gercek Entegrasyon)
+
+Bu modul, Streamlit arayuzunun tek bir noktadan cagirdigi,
+tum pipeline'i (OCR -> Mevzuat/RAG -> Veritabani) yoneten katmandir.
+`run_pipeline` bir GENERATOR olarak tasarlanmistir.
+"""
 
 import logging
 import time
@@ -121,6 +130,11 @@ class AgentOrchestrator:
 
             kayit_verisi["kvkk_hassas_veri_var"] = dogrulama_sonucu.get("kvkk_hassas_veri_var", False)
             kayit_verisi["uyari_listesi"] = dogrulama_sonucu.get("uyari_listesi", [])
+            # app.py'deki canlı akışla tutarlılık için: Ollama'ya
+            # ulaşılamadığı gibi analiz SÜRECİ başarısız senaryoları,
+            # gerçek bir mevzuat riskinden ayrı, dürüst bir "Analiz
+            # Yapılamadı" durumuna yönlendirilir (db_manager.py).
+            kayit_verisi["analiz_basarili"] = dogrulama_sonucu.get("durum") == "basarili"
 
             kayit_basarili = veriyi_kaydet(kayit_verisi)
 
