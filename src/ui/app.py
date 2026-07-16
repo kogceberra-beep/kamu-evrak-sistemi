@@ -27,6 +27,28 @@ from src.ui.assistant import render_ai_assistant  # Agentix_AI Bot (sağ-alt kö
 
 init_db()
 
+# ---------------------------------------------------------------------------
+# Agentix_AI Logosu — dosyadan okunup base64 olarak CSS'e gömülür.
+# (Streamlit'in "static file serving" özelliği, enableStaticServing config'i
+# hosting ortamına taşınmadığında çalışmayabiliyor; bu yöntem tamamen
+# bağımsızdır ve dosya src/ui/static/agentix_logo.png altında bulunduğu
+# sürece her ortamda çalışır.)
+# ---------------------------------------------------------------------------
+import base64
+
+
+def _agx_logo_data_uri() -> str:
+    logo_path = os.path.join(os.path.dirname(__file__), "static", "agentix_logo.png")
+    try:
+        with open(logo_path, "rb") as f:
+            encoded = base64.b64encode(f.read()).decode("ascii")
+        return f"data:image/png;base64,{encoded}"
+    except FileNotFoundError:
+        return ""
+
+
+_AGX_LOGO_URI = _agx_logo_data_uri()
+
 st.set_page_config(
     page_title="Agentix AI | Kamu Evrak ve Resmi Yazışma Asistanı",
     page_icon="▲",
@@ -37,7 +59,7 @@ st.set_page_config(
 # ---------------------------------------------------------------------------
 # TASARIM SİSTEMİ — Açık (Light) Kurumsal Tema
 # ---------------------------------------------------------------------------
-st.markdown("""
+_AGX_STYLE_CSS = """
 <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
     html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
@@ -185,7 +207,7 @@ st.markdown("""
        static/agentix_logo.png dosyasından okunur (bkz. kurulum notu). */
     .st-key-agx_logo_btn { margin-bottom: -2px; }
     .st-key-agx_logo_btn button {
-        background-image: url("app/static/agentix_logo.png");
+        background-image: url("__AGX_LOGO_DATA_URI__");
         background-repeat: no-repeat; background-position: left center;
         background-size: contain; background-color: transparent !important;
         border: none !important; box-shadow: none !important;
@@ -238,7 +260,10 @@ st.markdown("""
         color: #0F172A !important; -webkit-text-fill-color: #0F172A !important;
     }
 </style>
-""", unsafe_allow_html=True)
+"""
+
+_AGX_STYLE_CSS = _AGX_STYLE_CSS.replace("__AGX_LOGO_DATA_URI__", _AGX_LOGO_URI)
+st.markdown(_AGX_STYLE_CSS, unsafe_allow_html=True)
 
 
 # ---------------------------------------------------------------------------
