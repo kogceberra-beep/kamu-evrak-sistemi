@@ -1,3 +1,57 @@
+"""
+src/database/db_manager.py
+
+Agentix_AI - Veritabani Katmani
+SQLite tabanli, dinamik filtreleme destekli kayit/sorgulama katmani.
+
+Merge Conflict Cozumu:
+    Bu dosya, iki farkli branch'ten gelen ve birbiriyle CELISEN iki ayri
+    veritabani semasini (resmi_yazismalar / evraklar) barindiran
+    cozulmemis bir Git merge conflict icermekteydi. Asagidaki surum,
+    NIHAI sema olarak `evraklar` tablosunu (3dc6fb2 tarafi) esas alir;
+    cunku:
+      1) src/ui/app.py zaten bu semaya (`evrak_no, evrak_turu,
+         gonderen_kurum, islem_tarihi, durum, guven_skoru`) gore yazilmis.
+      2) `get_filtered_documents` fonksiyonu -ki app.py bunu dogrudan
+         import ediyor- sadece bu tarafta mevcuttu.
+
+    Eski `resmi_yazismalar` semasindaki alanlar (evrak_no, tarih, gonderen,
+    icerik_ozeti, aciliyet, mevzuat_uygunluk) ResmiYazisma modeliyle hic
+    ortusmedigi icin korunmadi.
+
+Entegrasyon Sozlesmesi:
+    veriyi_kaydet(veri: dict) -> bool
+    get_filtered_documents(evrak_turleri, durumlar, kurum_ara) -> list[tuple]
+
+    `veri` parametresi, `src/engine/rag_engine.py` icindeki
+    `dogrula_ve_guncelle()` fonksiyonunun dondurdugu sonucun "veri" alanidir
+    (ResmiYazisma'nin risk_durumu guncellenmis dict hali):
+        {
+            "belge_id": str,
+            "birim": str,
+            "icerik": str,
+            "metadata": {"belge_tarihi": str, "konu": str, "evrak_turu": str},
+            "risk_durumu": "riskli" | "uygun" | "beklemede",
+            "guven_skoru": float,          # utils/schemas.py -> ResmiYazisma
+                                            # alaninda ARTIK GARANTI mevcut
+                                            # (varsayilan 0.0), 0.0-1.0 arasi.
+            # Asagidaki iki alan rag_engine.py'nin "veri" sozluguNUN
+            # icinde DEGIL, dogrulama_sonucu'nun bir ust seviyesinde
+            # doner. Orchestrator bunlari "veri" icine tasiyarak
+            # gonderirse burada da kaydedilir; tasimazsa guvenli
+            # varsayilanlarla (False / bos liste) devam edilir.
+            "kvkk_hassas_veri_var": bool,   # opsiyonel
+            "uyari_listesi": list[str],     # opsiyonel
+        }
+
+Onemli Tasarim Karari (guven_skoru birim donusumu):
+    ResmiYazisma.guven_skoru semada 0.0-1.0 arasi bir OLASILIK olarak
+    tutulur (OCR motorunun ortalama guven degeri). Ancak arayuz
+    (src/ui/app.py), bu degeri `{guven_skoru}%` seklinde YUZDE olarak
+    gosterir. Bu yuzden veritabanina yazarken 0-100 araligina olceklenir
+    (`round(guven_skoru * 100)`); boylece hem sema (0.0-1.0) hem de
+    mevcut UI (0-100 tam sayi yuzde) degismeden calismaya devam eder.
+"""
 
 import json
 import logging
@@ -288,6 +342,72 @@ def get_filtered_documents(evrak_turleri=None, durumlar=None, kurum_ara: str = "
     except sqlite3.Error as e:
         logger.error("Filtrelenmis veriler getirilirken hata olustu: %s", e)
         return []
+    finally:
+        if conn is not None:
+            conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Ana Fonksiyon (Entegrasyon Sozlesmesi): Tekil Evrak Detayi
+# ---------------------------------------------------------------------------
+
+def evrak_detayi_getir(evrak_no: str) -> Optional[dict]:
+    """
+    Tek bir evragin tum detaylarini `evrak_no` degerine gore getirir.
+    AGENTIX AI Asistani'nin "EV-XXXXXXXX ne durumda?" gibi dogrudan evrak
+    sorgularina cevap verebilmesi icin kullanilir.
+
+    Args:
+        evrak_no: Sorgulanacak evragin numarasi (buyuk/kucuk harf duyarsiz).
+
+    Returns:
+        dict | None: Evrak bulunursa asagidaki alanlari iceren bir sozluk,
+            bulunamazsa veya hata olusursa None:
+            {
+                "evrak_no", "evrak_turu", "gonderen_kurum", "konu",
+                "belge_tarihi", "islem_tarihi", "durum", "risk_durumu",
+                "kvkk_hassas_veri_var" (bool), "uyari_listesi" (list[str]),
+                "guven_skoru" (int, 0-100),
+            }
+    """
+    conn: Optional[sqlite3.Connection] = None
+    try:
+        if not evrak_no or not isinstance(evrak_no, str):
+            return None
+
+        conn = get_connection()
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT evrak_no, evrak_turu, gonderen_kurum, konu, belge_tarihi,
+                   islem_tarihi, durum, risk_durumu, kvkk_hassas_veri_var,
+                   uyari_listesi, guven_skoru
+            FROM evraklar
+            WHERE evrak_no = ? COLLATE NOCASE
+            """,
+            (evrak_no.strip(),),
+        )
+        satir = cursor.fetchone()
+        if satir is None:
+            return None
+
+        return {
+            "evrak_no": satir[0],
+            "evrak_turu": satir[1],
+            "gonderen_kurum": satir[2],
+            "konu": satir[3],
+            "belge_tarihi": satir[4],
+            "islem_tarihi": satir[5],
+            "durum": satir[6],
+            "risk_durumu": satir[7],
+            "kvkk_hassas_veri_var": bool(satir[8]),
+            "uyari_listesi": json.loads(satir[9]) if satir[9] else [],
+            "guven_skoru": satir[10],
+        }
+
+    except (sqlite3.Error, json.JSONDecodeError) as e:
+        logger.error("Evrak detayi getirilirken hata olustu: %s", e)
+        return None
     finally:
         if conn is not None:
             conn.close()
