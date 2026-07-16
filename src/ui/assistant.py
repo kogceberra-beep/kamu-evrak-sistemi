@@ -15,11 +15,13 @@ app.py içinden tek satırla çağrılır (sayfanın herhangi bir yerinde
 
 import base64
 import random
+import re
+import time
 from pathlib import Path
 
 import streamlit as st
 
-from src.database.db_manager import get_filtered_documents
+from src.database.db_manager import get_filtered_documents, evrak_detayi_getir
 
 # ---------------------------------------------------------------------------
 # Logo (assets/agentix_bot_icon.png) — projede birkaç olası konum denenir
@@ -142,6 +144,28 @@ def _assistant_css() -> str:
             border: 1px solid #223051;
             border-radius: 12px;
         }}
+
+        /* Önerilen soru çipleri (küçük, yuvarlak butonlar) — sarmalı (flex) satır */
+        .st-key-agx_quick_chips > div {{
+            display: flex !important;
+            flex-wrap: wrap !important;
+            gap: 6px !important;
+        }}
+        .st-key-agx_quick_chips button {{
+            border-radius: 999px !important;
+            font-size: 12px !important;
+            padding: 4px 12px !important;
+            height: auto !important;
+            min-height: 0 !important;
+            width: auto !important;
+            border: 1px solid rgba(0, 210, 196, 0.4) !important;
+            background-color: rgba(0, 210, 196, 0.08) !important;
+            color: #93E8E1 !important;
+            white-space: nowrap !important;
+        }}
+        .st-key-agx_quick_chips button:hover {{
+            background-color: rgba(0, 210, 196, 0.18) !important;
+        }}
     </style>
     """
 
@@ -152,11 +176,46 @@ _WELCOME_MESSAGE = (
     "hakkında dilediğiniz soruyu sorabilirsiniz. Size nasıl yardımcı olabilirim?"
 )
 
+# Sohbet henüz yeni başlamışken (sadece karşılama mesajı varken) gösterilen,
+# tek tıkla sorulabilecek örnek sorular.
+_ONERILEN_SORULAR = [
+    "Kaç evrak inceleniyor?",
+    "KVKK maskeleme nasıl çalışıyor?",
+    "Mevzuat uyum süreci nasıl işliyor?",
+]
+
 
 def init_assistant_state() -> None:
     """Sohbet geçmişini başlatır (sayfa yenilendiğinde silinmez)."""
     if "messages" not in st.session_state:
         st.session_state.messages = [{"role": "assistant", "content": _WELCOME_MESSAGE}]
+
+
+def _kullanici_mesaji_gonder(soru: str) -> None:
+    """
+    Kullanıcı mesajını geçmişe ekler ve bir yanıt üretilmesi gerektiğini
+    işaretler. Hem soru çipleri hem de mesaj formu bu fonksiyonu kullanır.
+    """
+    soru = (soru or "").strip()
+    if not soru:
+        return
+    st.session_state.messages.append({"role": "user", "content": soru})
+    st.session_state["agx_bekleyen_soru"] = soru
+    st.rerun()
+
+
+def _yazarak_goster(placeholder, tam_metin: str) -> None:
+    """
+    Asistan cevabını daktilo/typing efektiyle karakter karakter değil,
+    ~25 adımda göstererek daha "canlı" bir sohbet hissi verir.
+    """
+    adim_sayisi = 24
+    uzunluk = len(tam_metin)
+    adim = max(1, uzunluk // adim_sayisi)
+    for i in range(0, uzunluk, adim):
+        placeholder.markdown(tam_metin[: i + adim] + "▌")
+        time.sleep(0.012)
+    placeholder.markdown(tam_metin)
 
 
 def get_db_stats_summary() -> str:
@@ -178,9 +237,51 @@ def get_db_stats_summary() -> str:
         return "Sistem veritabanına şu an erişemiyorum, ancak teknik altyapı aktif durumda."
 
 
+_EVRAK_NO_DESENI = re.compile(r"\bEV[-\s]?[A-Z0-9]{6,10}\b", re.IGNORECASE)
+
+
+def _evrak_sorgusu_cevapla(evrak_no: str) -> str:
+    """Belirli bir evrak numarasının güncel durumunu veritabanından getirir."""
+    normal_no = "EV-" + re.sub(r"[^A-Z0-9]", "", evrak_no.upper()).removeprefix("EV")
+
+    detay = evrak_detayi_getir(normal_no)
+    if detay is None:
+        return (
+            f"'{normal_no}' numaralı bir evrak bulamadım. Evrak numarasını "
+            f"kontrol edip tekrar dener misiniz? (Örnek biçim: EV-A1B2C3D4)"
+        )
+
+    durum_aciklama = {
+        "Tamamlandı": "✅ işlemi tamamlanmış",
+        "İncelemede": "🟠 insan kararı bekliyor (incelemede)",
+        "Reddedildi": "❌ reddedilmiş",
+        "Analiz Yapılamadı": "🟣 otomatik analiz yapılamamış, manuel inceleme gerekiyor",
+    }.get(detay["durum"], detay["durum"])
+
+    yanit = (
+        f"**{detay['evrak_no']}** ({detay['evrak_turu']}) — {detay['gonderen_kurum']} tarafından "
+        f"gönderilmiş. Konu: _{detay['konu'] or 'belirtilmemiş'}_.\n\n"
+        f"Güncel durum: {durum_aciklama}. Güven skoru: **%{detay['guven_skoru']}**."
+    )
+
+    if detay["kvkk_hassas_veri_var"]:
+        yanit += "\n\n⚠️ Bu evrakta KVKK kapsamında hassas veri tespit edilmiş."
+
+    if detay["uyari_listesi"]:
+        uyarilar = "; ".join(detay["uyari_listesi"][:3])
+        yanit += f"\n\n📋 Tespit edilen uyarılar: {uyarilar}"
+
+    return yanit
+
+
 def generate_assistant_response(user_query: str) -> str:
-    """Kullanıcı sorgusuna göre hibrit cevap üretir (DB / KVKK / Mevzuat / Genel)."""
+    """Kullanıcı sorgusuna göre hibrit cevap üretir (Evrak No / DB / KVKK / Mevzuat / Genel)."""
     query_lower = user_query.lower()
+
+    # 0) Belirli bir evrak numarası sorgusu ("EV-A1B2C3D4 ne durumda?")
+    evrak_no_eslesme = _EVRAK_NO_DESENI.search(user_query)
+    if evrak_no_eslesme:
+        return _evrak_sorgusu_cevapla(evrak_no_eslesme.group(0))
 
     # 1) Veritabanı istatistik soruları
     if any(k in query_lower for k in ["kaç", "istatistik", "durum", "evraklar", "veritabanı", "riskli"]):
@@ -240,11 +341,27 @@ def render_ai_assistant() -> None:
                 unsafe_allow_html=True,
             )
 
+            # Sohbet henüz yeni başlamışken örnek soru çipleri göster
+            if len(st.session_state.messages) == 1:
+                with st.container(key="agx_quick_chips"):
+                    for soru in _ONERILEN_SORULAR:
+                        if st.button(soru, key=f"chip_{soru}"):
+                            _kullanici_mesaji_gonder(soru)
+
             chat_box = st.container(height=320)
             with chat_box:
                 for message in st.session_state.messages:
                     with st.chat_message(message["role"]):
                         st.markdown(message["content"])
+
+                # Bekleyen bir soru varsa, cevabı daktilo efektiyle üret
+                bekleyen_soru = st.session_state.pop("agx_bekleyen_soru", None)
+                if bekleyen_soru:
+                    with st.chat_message("assistant"):
+                        yer_tutucu = st.empty()
+                        yanit = generate_assistant_response(bekleyen_soru)
+                        _yazarak_goster(yer_tutucu, yanit)
+                    st.session_state.messages.append({"role": "assistant", "content": yanit})
 
             # Not: st.chat_input popover/expander gibi kapanıp açılan
             # bileşenlerin içinde güvenilir çalışmadığından, giriş için
@@ -261,8 +378,4 @@ def render_ai_assistant() -> None:
                     gonder = st.form_submit_button("➤", use_container_width=True)
 
             if gonder and prompt.strip():
-                st.session_state.messages.append({"role": "user", "content": prompt.strip()})
-                with st.spinner("AGENTIX AI düşünüyor..."):
-                    response = generate_assistant_response(prompt.strip())
-                st.session_state.messages.append({"role": "assistant", "content": response})
-                st.rerun()
+                _kullanici_mesaji_gonder(prompt)
