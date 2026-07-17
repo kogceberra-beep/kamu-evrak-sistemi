@@ -7,13 +7,7 @@ import streamlit as st
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
-# ---------------------------------------------------------------------------
-# GERÇEK MOTOR BAĞLANTILARI — DOKUNULMADI.
-# Bu görev yalnızca arayüz (UI) katmanını yeniden tasarlamakla sınırlıdır;
-# aşağıdaki importlar ve çağrılan fonksiyon imzaları (evrak_oku, dogrula_ve_
-# guncelle, veriyi_kaydet, get_filtered_documents, init_db) önceki
-# sürümdeki backend sözleşmesiyle BİREBİR aynıdır.
-# ---------------------------------------------------------------------------
+
 from src.database.db_manager import (
     get_filtered_documents,
     veriyi_kaydet,
@@ -23,17 +17,11 @@ from src.database.db_manager import (
 )
 from src.engine.rag_engine import dogrula_ve_guncelle
 from src.ocr.processor import evrak_oku, OCROkumaHatasi
-from src.ui.assistant import render_ai_assistant  # Agentix_AI Bot (sağ-alt köşe FAB + popover)
+from src.ui.assistant import render_ai_assistant  
 
 init_db()
 
-# ---------------------------------------------------------------------------
-# Agentix_AI Logosu — dosyadan okunup base64 olarak CSS'e gömülür.
-# (Streamlit'in "static file serving" özelliği, enableStaticServing config'i
-# hosting ortamına taşınmadığında çalışmayabiliyor; bu yöntem tamamen
-# bağımsızdır ve dosya src/ui/static/agentix_logo.png altında bulunduğu
-# sürece her ortamda çalışır.)
-# ---------------------------------------------------------------------------
+
 import base64
 
 
@@ -379,18 +367,14 @@ _SAYFA_KEY = {
     "Operatör": "navbtn_operator",
 }
 
-# Aktif sayfayı görsel olarak vurgulamak için küçük, hedefe özel bir CSS
-# (yalnızca aktif sayfanın butonunu mavi/aktif renge boyar).
+
 st.markdown(
     f"<style>.st-key-{_SAYFA_KEY[st.session_state.aktif_sayfa]} button {{ "
     f"background: #EFF4FF !important; color: #1D4ED8 !important; font-weight: 700 !important; }}</style>",
     unsafe_allow_html=True,
 )
 
-# ---------------------------------------------------------------------------
-# Üst Navigasyon (Header) — gerçek, tıklanabilir Streamlit butonları,
-# görünüm eski statik HTML navbar ile birebir aynı kalacak şekilde CSS'le giydirildi.
-# ---------------------------------------------------------------------------
+
 with st.container(key="agx_navbar"):
     c_logo, c_l1, c_l2, c_l3, c_l4 = st.columns([3.4, 1, 1.3, 1.6, 1.1])
 
@@ -417,24 +401,14 @@ with st.container(key="agx_navbar"):
                 st.session_state.aktif_sayfa = "Operatör"
                 st.rerun()
 
-# ---------------------------------------------------------------------------
-# Oturum Durumu (Streamlit her etkileşimde script'i yeniden çalıştırdığı
-# için, son işlenen belgenin sonuçlarını kolonlar arasında taşımak üzere
-# session_state kullanılır)
-# ---------------------------------------------------------------------------
+
 if "son_analiz" not in st.session_state:
     st.session_state.son_analiz = None  # {"dosya_adi", "ham_veri", "analiz_sonucu"}
 if "islenen_dosya_imzasi" not in st.session_state:
     st.session_state.islenen_dosya_imzasi = None
 
-# ---------------------------------------------------------------------------
 # 🤖 Agentix_AI Bot — Dahili Yapay Zeka Asistanı
-#
-# Tüm mantık ve arayüz (sağ-alt köşede sabit FAB + popover sohbet paneli)
-# src/ui/assistant.py içinde kapsüllenmiştir; kendi session_state
-# ("messages") ve CSS'ini kendi yönetir. Sabit konumlu (position: fixed)
-# olduğu için script içinde NEREYE çağrıldığı görsel yerleşimi etkilemez.
-# ---------------------------------------------------------------------------
+
 render_ai_assistant()
 
 # ---------------------------------------------------------------------------
@@ -455,8 +429,7 @@ if st.session_state.aktif_sayfa == "Ana Sayfa":
         )
         st.markdown("</div>", unsafe_allow_html=True)
 
-        # Yeni bir dosya mı? (aynı dosyanın her script yenilenmesinde tekrar
-        # işlenmesini önlemek için ad+boyut imzasıyla kontrol edilir)
+ 
         if uploaded_file is not None:
             dosya_imzasi = f"{uploaded_file.name}-{uploaded_file.size}"
 
@@ -641,13 +614,7 @@ if st.session_state.aktif_sayfa == "Ana Sayfa":
             st.caption("Onay verebilmek için önce bir belge işlenmelidir.")
 
         if st.button("✅ Onayla ve Yönlendir", use_container_width=True, disabled=onay_devre_disi, type="primary"):
-            # NOT: Bu buton, mevcut sözleşmeyi bozmadan var olan veriyi_kaydet()
-            # fonksiyonunu (belge_id üzerinden upsert) yeniden çağırarak
-            # operatör onayını teyit eder. Belgenin durumunu/risk_durumunu
-            # DOĞRUDAN operatör kararıyla güncelleyen ayrı bir fonksiyon
-            # (örn. "durumu_guncelle(belge_id, yeni_durum)"), README'de
-            # belirtilen Faz-2 kapsamında db_manager.py'ye eklenmesi planlanan
-            # bir sonraki adımdır; bu görev yalnızca UI kapsamındadır.
+   
             try:
                 kayit_verisi = dict(son["analiz_sonucu"]["veri"])
                 kayit_verisi["kvkk_hassas_veri_var"] = son["analiz_sonucu"].get("kvkk_hassas_veri_var", False)
