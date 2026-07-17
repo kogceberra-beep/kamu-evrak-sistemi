@@ -106,18 +106,20 @@
 
 ## Teknoloji Yığını
 
-| Kategori | Teknoloji | Versiyon | Amaç |
-|----------|-----------|----------|------|
-| **LLM Motoru** | Ollama | ≥0.3.0 | Yerel LLM inference; `llama3` modeli ile mevzuat/KVKK denetimi |
-| **OCR** | EasyOCR | ≥1.7.0 | Taranmış görsellerden metin çıkarımı |
-| **PDF Ayrıştırma** | PyMuPDF (fitz) | ≥1.24.0 | PDF'den doğrudan metin ve görsel çıkarımı |
-| **DOCX Ayrıştırma** | python-docx | ≥1.1.0 | Word belgelerinden metin çıkarımı |
-| **Veri Doğrulama** | Pydantic | ≥2.0.0 | `ResmiYazisma` şeması; runtime tip kontrolü |
-| **Arayüz** | Streamlit | ≥1.32.0 | Çok sayfalı web kontrol paneli |
-| **Veri İşleme** | pandas | ≥2.0.0 | Arşiv tablosu biçimlendirme ve filtreleme |
-| **Veritabanı** | SQLite3 | ≥3.35.0 | Kalıcı kayıt; `upsert` ve `JSON` desteği |
-| **Ortam Değişkenleri** | python-dotenv | ≥1.0.0 | `ADMIN_PASSWORD` ve yapılandırma yönetimi |
-| **Çekirdek** | Python | 3.10+ | Tip ipuçları, `match-case`, modern async desteği |
+| Kategori | Teknoloji | Amaç |
+|----------|-----------|------|
+| **LLM Motoru** | Ollama | Yerel LLM inference; `llama3` modeli ile mevzuat/KVKK denetimi |
+| **OCR** | EasyOCR | Taranmış görsellerden metin çıkarımı |
+| **PDF Ayrıştırma** | PyMuPDF (fitz) | PDF'den doğrudan metin ve görsel çıkarımı |
+| **DOCX Ayrıştırma** | python-docx | Word belgelerinden metin çıkarımı |
+| **Veri Doğrulama** | Pydantic | `ResmiYazisma` şeması; runtime tip kontrolü |
+| **Arayüz** | Streamlit | Çok sayfalı web kontrol paneli |
+| **Veri İşleme** | pandas | Arşiv tablosu biçimlendirme ve filtreleme |
+| **Veritabanı** | SQLite3 (Python stdlib) | Kalıcı kayıt; `upsert` deseni |
+| **Ortam/Gizli Anahtar Yönetimi** | `st.secrets` (öncelikli) → `os.environ` (yedek) | `ADMIN_PASSWORD` okuma zinciri |
+| **Çekirdek** | Python | 3.10+ |
+
+> **Not:** `requirements.txt` içinde paketler versiyon pin'i olmadan (çıplak paket adıyla) tanımlıdır; yukarıdaki liste `requirements.txt` ile birebir eşleşecek şekilde sadeleştirilmiştir.
 
 ---
 
@@ -139,7 +141,8 @@ Agentix_AI/
 │   │   └── orchestrator.py        # AgentOrchestrator: ajan zinciri koordinasyonu
 │   │
 │   ├── database/
-│   │   └── db_manager.py          # SQLite CRUD, filtreleme, durum güncelleme
+│   │   ├── db_manager.py          # SQLite CRUD, filtreleme, durum güncelleme
+│   │   └── evrak_sistemi.db       # Çalışma zamanında oluşturulan SQLite dosyası
 │   │
 │   ├── ui/
 │   │   ├── app.py                 # 4 sayfalı Streamlit kontrol paneli
@@ -154,8 +157,7 @@ Agentix_AI/
 │   └── schemas.py                 # Pydantic ResmiYazisma veri sözleşmesi
 │
 ├── temp_uploads/                  # Runtime evrak yükleme dizini (gitignore)
-├── requirements.txt               # Bağımlılıklar
-├── .env.example                   # Ortam değişkeni şablonu
+├── requirements.txt               # Bağımlılıklar (pydantic, streamlit, easyocr, ollama, pandas, PyMuPDF, python-docx)
 └── README.md                      # Bu dosya
 ```
 
@@ -196,20 +198,20 @@ ollama pull llama3
 ollama serve
 ```
 
-### 5. Ortam Değişkenlerini Ayarla
+### 5. Operatör Parolasını Tanımla (Önerilir)
 
-```bash
-cp .env.example .env
-```
+Sistem, `ADMIN_PASSWORD` değerini şu öncelik sırasıyla okur:
 
-`.env` içeriği:
+1. **Streamlit secrets** — `.streamlit/secrets.toml`:
+   ```toml
+   ADMIN_PASSWORD = "kuruma-özel-güçlü-bir-parola"
+   ```
+2. **Ortam değişkeni** (secrets tanımlı değilse):
+   ```bash
+   export ADMIN_PASSWORD="kuruma-özel-güçlü-bir-parola"
+   ```
 
-```
-ADMIN_PASSWORD=agentix2026
-OLLAMA_HOST=http://localhost:11434
-OLLAMA_MODEL=llama3
-DB_PATH=./data/agentix.db
-```
+Hiçbiri tanımlanmazsa sistem, geliştirme amaçlı bir **yedek (fallback) değer** ile çalışır (bkz. [Operatör Paneli](#operatör-paneli)); üretim ortamında bu adımın atlanmaması önerilir.
 
 ### 6. Uygulamayı Başlat
 
@@ -225,15 +227,15 @@ Tarayıcı: `http://localhost:8501`
 
 | Özellik | Açıklama |
 |---------|----------|
-| **Erişim** | Streamlit sidebar'dan "Operatör" sekmesi |
-| **Kimlik Doğrulama** | Parola korumalı (`st.session_state` tabanlı) |
+| **Erişim** | Streamlit arayüzünde "Operatör" sekmesi |
+| **Kimlik Doğrulama** | Parola korumalı (`st.session_state` tabanlı oturum) |
 | **Görünürlük** | Sadece `İncelemede` ve `Analiz Yapılamadı` durumundaki evraklar |
 | **Eylemler** | `Tamamlandı` (onay) veya `Reddedildi` (ret) |
-| **Veritabanı** | `durumu_guncelle(evrak_no, yeni_durum)` fonksiyonu ile upsert |
+| **Veritabanı** | `durumu_guncelle(evrak_no, yeni_durum)` fonksiyonu ile güncelleme |
 
 > **⚠️ Varsayılan Test Şifresi:** `agentix2026`
 >
-> Bu şifre geliştirme ve test amaçlı kullanılmaktadır. Üretim ortamında şifre yönetimi için ortam değişkenleri (`ADMIN_PASSWORD`) veya kurumsal SSO kullanılmalıdır.
+> Bu şifre geliştirme ve test amaçlı kullanılmaktadır (kod içinde `os.environ.get("ADMIN_PASSWORD", "agentix2026")` yedek değeri olarak tanımlıdır). Üretim ortamında şifre yönetimi için `st.secrets` veya kurumsal SSO kullanılmalı, bu yedek değer kaldırılmalıdır.
 
 ---
 
@@ -260,7 +262,7 @@ Tarayıcı: `http://localhost:8501`
 | **Berfin Demir** | Veritabanı Mimarisi | `db_manager.py`, `assistant.py` | SQLite CRUD; bot-veritabanı entegrasyonu; manuel durum güncelleme |
 | **Yağmur Alphan** | UI Geliştirici | `app.py` | 4 sayfalı Streamlit paneli; navigasyon; operatör onay/red arayüzü |
 
-**Kalite Kontrol (QA):** Berra Nur Köğçe ve Berfin Demir  
+**Kalite Kontrol (QA):** Berra Nur Köğçe ve Berfin Demir
 **Kapsam:** `ResmiYazisma` şema tutarlılığı, `db_manager.py` exception handling, UI-backend entegrasyon doğrulaması.
 
 ---
@@ -270,8 +272,6 @@ Tarayıcı: `http://localhost:8501`
 `data/` dizinindeki tüm evrak örnekleri **%100 sentetik (kurgusal)** verilerdir. Kullanılan kurum adları, kişi adları, T.C. Kimlik Numaraları, telefon numaraları, IBAN'lar ve adresler tamamen uydurmadır. Model eğitimi, ayarlama veya test süreçlerinin hiçbirinde gerçek bir vatandaşa veya kuruma ait veri kullanılmamıştır.
 
 ---
-
-
 
 **AGENTIX_AI** — *Güvenliği varsayım olarak değil, tasarım ilkesi olarak ele alıyoruz.*
 
