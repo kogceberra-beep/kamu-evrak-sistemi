@@ -271,6 +271,20 @@ Tarayıcı: `http://localhost:8501`
 
 `data/` dizinindeki tüm evrak örnekleri **%100 sentetik (kurgusal)** verilerdir. Kullanılan kurum adları, kişi adları, T.C. Kimlik Numaraları, telefon numaraları, IBAN'lar ve adresler tamamen uydurmadır. Model eğitimi, ayarlama veya test süreçlerinin hiçbirinde gerçek bir vatandaşa veya kuruma ait veri kullanılmamıştır.
 
+
+---
+
+## Gelecek Vizyonu
+
+Bu depo, TEKNOFEST 2026 sürecindeki mevcut prototip aşamasını yansıtır. Yol haritamızda:
+
+- Kurumsal personel Beyaz Liste (Whitelist) entegrasyonu ile "Sıfır Güven" politikasının kurum-özel hâle getirilmesi
+- Operatör kimlik doğrulamasının kurumsal SSO / rol tabanlı yetkilendirmeye taşınması
+- Agentix_AI Bot'un kural tabanlı katmandan gerçek yerel LLM çıkarımına geçirilmesi
+- Departman yönlendirme önerisinin eğitilmiş bir sınıflandırma modeline evrilmesi
+
+yer almaktadır. AGENTIX_AI, aktif geliştirme aşamasındadır.
+
 ---
 
 **AGENTIX_AI** — *Güvenliği varsayım olarak değil, tasarım ilkesi olarak ele alıyoruz.*
