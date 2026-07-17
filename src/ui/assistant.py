@@ -335,7 +335,7 @@ def render_ai_assistant() -> None:
                     <span class="title">Karar Destek Asistanı</span>
                 </div>
                 <p class="agx-assistant-sub">
-                    Yerel Llama3 (Ollama) ve SQLite veritabanı katmanıyla entegre çalışır.
+                    Kural tabanlı hızlı yanıt katmanı ve SQLite veritabanı entegrasyonuyla çalışır.
                 </p>
                 """,
                 unsafe_allow_html=True,
