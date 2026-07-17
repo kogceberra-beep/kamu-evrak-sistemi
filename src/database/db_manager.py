@@ -1,57 +1,3 @@
-"""
-src/database/db_manager.py
-
-Agentix_AI - Veritabani Katmani
-SQLite tabanli, dinamik filtreleme destekli kayit/sorgulama katmani.
-
-Merge Conflict Cozumu:
-    Bu dosya, iki farkli branch'ten gelen ve birbiriyle CELISEN iki ayri
-    veritabani semasini (resmi_yazismalar / evraklar) barindiran
-    cozulmemis bir Git merge conflict icermekteydi. Asagidaki surum,
-    NIHAI sema olarak `evraklar` tablosunu (3dc6fb2 tarafi) esas alir;
-    cunku:
-      1) src/ui/app.py zaten bu semaya (`evrak_no, evrak_turu,
-         gonderen_kurum, islem_tarihi, durum, guven_skoru`) gore yazilmis.
-      2) `get_filtered_documents` fonksiyonu -ki app.py bunu dogrudan
-         import ediyor- sadece bu tarafta mevcuttu.
-
-    Eski `resmi_yazismalar` semasindaki alanlar (evrak_no, tarih, gonderen,
-    icerik_ozeti, aciliyet, mevzuat_uygunluk) ResmiYazisma modeliyle hic
-    ortusmedigi icin korunmadi.
-
-Entegrasyon Sozlesmesi:
-    veriyi_kaydet(veri: dict) -> bool
-    get_filtered_documents(evrak_turleri, durumlar, kurum_ara) -> list[tuple]
-
-    `veri` parametresi, `src/engine/rag_engine.py` icindeki
-    `dogrula_ve_guncelle()` fonksiyonunun dondurdugu sonucun "veri" alanidir
-    (ResmiYazisma'nin risk_durumu guncellenmis dict hali):
-        {
-            "belge_id": str,
-            "birim": str,
-            "icerik": str,
-            "metadata": {"belge_tarihi": str, "konu": str, "evrak_turu": str},
-            "risk_durumu": "riskli" | "uygun" | "beklemede",
-            "guven_skoru": float,          # utils/schemas.py -> ResmiYazisma
-                                            # alaninda ARTIK GARANTI mevcut
-                                            # (varsayilan 0.0), 0.0-1.0 arasi.
-            # Asagidaki iki alan rag_engine.py'nin "veri" sozluguNUN
-            # icinde DEGIL, dogrulama_sonucu'nun bir ust seviyesinde
-            # doner. Orchestrator bunlari "veri" icine tasiyarak
-            # gonderirse burada da kaydedilir; tasimazsa guvenli
-            # varsayilanlarla (False / bos liste) devam edilir.
-            "kvkk_hassas_veri_var": bool,   # opsiyonel
-            "uyari_listesi": list[str],     # opsiyonel
-        }
-
-Onemli Tasarim Karari (guven_skoru birim donusumu):
-    ResmiYazisma.guven_skoru semada 0.0-1.0 arasi bir OLASILIK olarak
-    tutulur (OCR motorunun ortalama guven degeri). Ancak arayuz
-    (src/ui/app.py), bu degeri `{guven_skoru}%` seklinde YUZDE olarak
-    gosterir. Bu yuzden veritabanina yazarken 0-100 araligina olceklenir
-    (`round(guven_skoru * 100)`); boylece hem sema (0.0-1.0) hem de
-    mevcut UI (0-100 tam sayi yuzde) degismeden calismaya devam eder.
-"""
 
 import json
 import logging
@@ -67,9 +13,7 @@ DB_PATH = Path(__file__).resolve().parent / "evrak_sistemi.db"
 print("--- VERİTABANI YOLU KONTROLÜ ---")
 print("Dosya yolu:", DB_PATH)
 
-# Risk durumuna gore varsayilan islem durumu esleme mantigi:
-# riskli belgeler otomatik olarak inceleme kuyruguna duser, digerleri
-# tamamlanmis sayilir.
+
 RISK_TO_DURUM_ESLEME = {
     "riskli": "İncelemede",
     "uygun": "Tamamlandı",
@@ -77,15 +21,10 @@ RISK_TO_DURUM_ESLEME = {
 }
 VARSAYILAN_DURUM = "İncelemede"
 
-# "Ollama'ya erisilemedi" / "LLM yaniti ayristirilamadi" gibi analiz
-# SURECI basarisiz oldugunda kullanilan, ic icerik nedeniyle riskli
-# bulunmaktan AYRI ve ACIKCA farkli bir durum. Boylece "sistem analiz
-# edemedi" ile "sistem analiz etti ve riskli buldu" birbirine
-# karismaz; kullaniciya neyin bekledigini dogru anlatir.
+
 DURUM_ANALIZ_YAPILAMADI = "Analiz Yapılamadı"
 
-# Bir evragin manuel karar (insan denetimi) ile ulasabilecegi nihai
-# durumlar. `durumu_guncelle()` sadece bu degerleri kabul eder.
+
 GECERLI_NIHAI_DURUMLAR = {"Tamamlandı", "Reddedildi", "İncelemede"}
 
 
@@ -220,12 +159,7 @@ def veriyi_kaydet(veri: dict) -> bool:
 
         risk_durumu = veri.get("risk_durumu", "beklemede")
 
-        # rag_engine.py, Ollama'ya erisilemedigi ya da LLM yanitini
-        # ayristiramadigi durumlarda da guvenli taraftan "riskli"
-        # risk_durumu doner (fail-safe). Cagiran taraf (app.py /
-        # orchestrator.py) bu iki senaryoyu ayirt edebilmemiz icin
-        # "analiz_basarili" bayragini iletir (varsayilan True — eski
-        # cagiranlarla geriye donuk uyumluluk icin).
+      
         analiz_basarili = bool(veri.get("analiz_basarili", True))
 
         if not analiz_basarili:
@@ -233,13 +167,10 @@ def veriyi_kaydet(veri: dict) -> bool:
         else:
             durum = RISK_TO_DURUM_ESLEME.get(risk_durumu, VARSAYILAN_DURUM)
 
-        # guven_skoru artik ResmiYazisma semasinda GARANTI mevcut
-        # (varsayilan 0.0); yine de savunmaci sekilde .get() kullanilir.
+  
         guven_skoru_yuzde = _guven_skoru_yuzdeye_cevir(veri.get("guven_skoru", 0.0))
 
-        # kvkk_hassas_veri_var / uyari_listesi su an rag_engine.py'nin
-        # "veri" sozluguNDE degil, dogrulama_sonucu'nun ust seviyesinde
-        # doner; cagiran taraf tasimadiysa guvenli varsayilanlar kullanilir.
+      
         kvkk_hassas_veri_var = int(bool(veri.get("kvkk_hassas_veri_var", False)))
         uyari_listesi_json = json.dumps(veri.get("uyari_listesi", []), ensure_ascii=False)
 
@@ -466,8 +397,7 @@ def durumu_guncelle(evrak_no: str, yeni_durum: str) -> bool:
 if __name__ == "__main__":
     init_db()
 
-    # Basit manuel test: sozlesmeye uygun ornek "dogrulanmis veri" ile
-    # kayit deneyip, ardindan filtrelenmis sorguyla geri okuyoruz.
+
     ornek_veri = {
         "belge_id": "d290f1ee-6c54-4b01-90e6-d701748f0851",
         "birim": "Örnek Valilik Yazı İşleri Müdürlüğü",
