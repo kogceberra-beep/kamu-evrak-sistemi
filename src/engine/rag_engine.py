@@ -14,8 +14,8 @@ logging.basicConfig(level=logging.INFO)
 # Yapilandirma
 # ---------------------------------------------------------------------------
 
-OLLAMA_MODEL = "llama3"  # Ihtiyaca gore "mistral", "qwen2.5" vb. ile degistirilebilir.
-OLLAMA_YENIDEN_DENEME = 2  # Model yanit vermezse yeniden deneme sayisi
+OLLAMA_MODEL = "llama3" 
+OLLAMA_YENIDEN_DENEME = 2  
 
 RISK_DURUMU_RISKLI = "riskli"
 RISK_DURUMU_UYGUN = "uygun"
@@ -220,7 +220,7 @@ def dogrula_ve_guncelle(veri: ResmiYazisma) -> dict:
         "hata_mesaji": None,
     }
 
-    # 1. Girdi dogrulamasi
+
     ham_veri_sozluk = None
     try:
         if veri is None or not isinstance(veri, ResmiYazisma):
@@ -231,15 +231,14 @@ def dogrula_ve_guncelle(veri: ResmiYazisma) -> dict:
         varsayilan_sonuc["hata_mesaji"] = f"Girdi dogrulama hatasi: {e}"
         return varsayilan_sonuc
 
-    # 2. Ollama ile mevzuat/KVKK kontrolu
+
     try:
         sistem_promptu = _sistem_promptu_olustur()
         kullanici_promptu = _kullanici_promptu_olustur(ham_veri_sozluk)
         llm_yaniti = _ollama_cagir(sistem_promptu, kullanici_promptu)
     except MevzuatKontrolHatasi as e:
         logger.error("Ollama mevzuat kontrolu basarisiz: %s", e)
-        # Model erisilemezse belge "riskli" olarak isaretlenir (guvenli taraf):
-        # insan denetimine dusmesi, sessizce "uygun" gecmesinden daha guvenlidir.
+    
         birlesmis_veri = dict(ham_veri_sozluk)
         birlesmis_veri["risk_durumu"] = RISK_DURUMU_RISKLI
         varsayilan_sonuc["hata_mesaji"] = str(e)
@@ -256,7 +255,6 @@ def dogrula_ve_guncelle(veri: ResmiYazisma) -> dict:
         varsayilan_sonuc["veri"] = dict(ham_veri_sozluk)
         return varsayilan_sonuc
 
-    # 3. LLM yanitinin ayristirilmasi
     try:
         ayristirilan = _llm_yanitini_ayristir(llm_yaniti)
     except Exception as e:
@@ -275,7 +273,7 @@ def dogrula_ve_guncelle(veri: ResmiYazisma) -> dict:
         ]
         return varsayilan_sonuc
 
-    # 4. Sonucun derlenmesi (risk_durumu, birlestirilmis veri)
+
     try:
         uyari_listesi = ayristirilan.get("uyari_listesi", []) or []
         kvkk_hassas_veri_var = bool(ayristirilan.get("kvkk_hassas_veri_var", False))
@@ -284,7 +282,7 @@ def dogrula_ve_guncelle(veri: ResmiYazisma) -> dict:
         )
 
         tam_veri = _veriyi_birlestir(ham_veri_sozluk, ayristirilan.get("duzeltilmis_veri"))
-        tam_veri["risk_durumu"] = risk_durumu  # nihai risk_durumu her zaman ana nesneye yazilir
+        tam_veri["risk_durumu"] = risk_durumu 
 
         if kvkk_hassas_veri_var:
             logger.warning(
@@ -312,9 +310,7 @@ def dogrula_ve_guncelle(veri: ResmiYazisma) -> dict:
 
 
 if __name__ == "__main__":
-    # Basit manuel test / hizli dogrulama amacli ornek kullanim.
-    # Icerige "TC: 12345678901" eklenerek KVKK hassas veri tespiti simule edilir;
-    # beklenen sonuc: kvkk_hassas_veri_var=True, risk_durumu="riskli".
+   
     try:
         ornek_veri = yeni_resmi_yazisma_olustur(
             birim="Ornek Valilik Yazi Isleri Mudurlugu",
