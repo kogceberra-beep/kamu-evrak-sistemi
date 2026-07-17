@@ -1,37 +1,3 @@
-"""
-schemas.py
-==========
-
-Sbby_AI Projesi - Ortak Veri Şemaları Modülü
-
-Bu modül, çok ajanlı sistemdeki tüm görevlerin (gorev1, gorev2, ...) ortak
-veri alışverişi için kullanacağı Pydantic modellerini tanımlar.
-
-Tasarım Amacı:
---------------
-- gorev1 (üretici ajan) bir resmi yazışmayı işleyip bu şemaya uygun veri üretir.
-- gorev2 (mevzuat/risk denetim ajanı) bu veriyi okur, `risk_durumu` alanını
-  doldurur ve güncellenmiş nesneyi bir sonraki adıma iletir.
-- ChromaDB / LangChain katmanına aktarılacak veriler bu modeller üzerinden
-  `.model_dump()` veya `.model_dump_json()` ile sözlük/JSON formatına
-  kolayca dönüştürülebilir.
-
-KVKK ve Güvenlik Notu:
------------------------
-Bu modül yalnızca veri YAPISINI tanımlar; hiçbir veri dışarıya (bulut,
-üçüncü parti API vb.) göndermez. Modeller, yerel (Ollama) çalışan ajanlar
-arasında bellek içi veya yerel disk üzerinde veri taşımak için tasarlanmıştır.
-Bu sayede hassas resmi yazışma içerikleri yerel ortamda kalır.
-
-Değişiklik Notu (guven_skoru alanı):
--------------------------------------
-Ekip kararıyla `ResmiYazisma` modeline `guven_skoru: float = 0.0` alanı
-eklenmiştir. Bu değer, `src/ocr/processor.py` tarafından hesaplanan
-ortalama OCR güven olasılığını (0.0 - 1.0 arası) taşır ve artık
-`extra="forbid"` kısıtına takılmadan resmi olarak şemanın bir parçasıdır.
-Bu sayede güven skoru; OCR -> RAG -> Veritabanı zincirinin tamamında
-kaybolmadan akabilir.
-"""
 
 from __future__ import annotations
 
@@ -46,9 +12,7 @@ from pydantic import BaseModel, Field, field_validator, ConfigDict
 # ---------------------------------------------------------------------------
 # Loglama Yapılandırması
 # ---------------------------------------------------------------------------
-# Proje standardına uygun olarak print() yerine logging modülü kullanılır.
-# Bu modül import edildiğinde handler'lar birden fazla kez eklenmesin diye
-# kontrol edilir.
+
 logger = logging.getLogger("sbby_ai.schemas")
 if not logger.handlers:
     _handler = logging.StreamHandler()
@@ -76,7 +40,7 @@ class RiskDurumu(str, Enum):
 
     RISKLI = "riskli"
     UYGUN = "uygun"
-    BEKLEMEDE = "beklemede"  # gorev2 henüz değerlendirme yapmadıysa varsayılan
+    BEKLEMEDE = "beklemede" 
 
 
 # ---------------------------------------------------------------------------
@@ -91,8 +55,8 @@ class ResmiYazismaMetadata(BaseModel):
     """
 
     model_config = ConfigDict(
-        str_strip_whitespace=True,  # Baştaki/sondaki boşlukları otomatik temizle
-        extra="forbid",  # Tanımsız alan gelirse hata ver (veri bütünlüğü için)
+        str_strip_whitespace=True, 
+        extra="forbid",
     )
 
     belge_tarihi: date = Field(
@@ -140,9 +104,8 @@ class ResmiYazisma(BaseModel):
     model_config = ConfigDict(
         str_strip_whitespace=True,
         extra="forbid",
-        validate_assignment=True,  # Nesne oluşturulduktan sonra alan
-        # güncellemelerinde de (örn: gorev2'nin risk_durumu'nu set etmesi)
-        # doğrulama çalışsın diye eklendi.
+        validate_assignment=True, 
+        
         json_schema_extra={
             "example": {
                 "belge_id": "b3f1c2d4-5678-4abc-9a1b-1234567890ab",
@@ -223,7 +186,7 @@ class ResmiYazisma(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Yardımcı Fonksiyonlar (utils/ altındaki diğer modüllerden çağrılabilir)
+# Yardımcı Fonksiyonlar 
 # ---------------------------------------------------------------------------
 def yeni_resmi_yazisma_olustur(
     birim: str,
@@ -340,8 +303,7 @@ def sozlukten_yukle(veri: dict) -> ResmiYazisma:
 # Modül Doğrudan Çalıştırıldığında Basit Kendi Kendini Test (Manuel Debug İçin)
 # ---------------------------------------------------------------------------
 if __name__ == "__main__":
-    # Not: Bu blok yalnızca geliştirme/hata ayıklama amaçlıdır;
-    # production akışında import edilip yukarıdaki fonksiyonlar kullanılır.
+   
     ornek = yeni_resmi_yazisma_olustur(
         birim="İnsan Kaynakları Daire Başkanlığı",
         icerik="İlgi yazı kapsamında personel atama işlemleri başlatılmıştır.",
@@ -352,6 +314,6 @@ if __name__ == "__main__":
     )
     print(json_stringe_donustur(ornek))
 
-    # gorev2'nin risk_durumu güncellemesini simüle et
+
     ornek.risk_durumu = RiskDurumu.UYGUN
     print(sozluge_donustur(ornek))
