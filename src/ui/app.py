@@ -259,6 +259,24 @@ _AGX_STYLE_CSS = """
     div[data-baseweb="popover"] li * {
         color: #0F172A !important; -webkit-text-fill-color: #0F172A !important;
     }
+
+    /* ---------- Metin giriş kutuları (st.text_input) ----------
+       Kutunun bir yazı alanı olduğu belli olmuyordu (kenarlık yoktu);
+       ince bir kenarlık ve odaklanınca mavi vurgu eklendi. */
+    div[data-testid="stTextInput"] input {
+        background-color: #FFFFFF !important;
+        border: 1.5px solid #CBD5E1 !important;
+        border-radius: 10px !important;
+        color: #0F172A !important;
+        -webkit-text-fill-color: #0F172A !important;
+    }
+    div[data-testid="stTextInput"] input::placeholder {
+        color: #94A3B8 !important; -webkit-text-fill-color: #94A3B8 !important; opacity: 1 !important;
+    }
+    div[data-testid="stTextInput"] input:focus {
+        border-color: #1D4ED8 !important;
+        box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14) !important;
+    }
 </style>
 """
 

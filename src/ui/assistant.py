@@ -82,19 +82,19 @@ def _assistant_css() -> str:
             min-width: 64px !important;
             padding: 0 !important;
             border-radius: 999px !important;
-            border: 2px solid rgba(0, 210, 196, 0.6) !important;
-            background-color: #0D1526 !important;
+            border: 2px solid rgba(29, 78, 216, 0.35) !important;
+            background-color: #0F172A !important;
             {icon_rule}
             background-size: 72% !important;
             background-repeat: no-repeat !important;
             background-position: center !important;
-            box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55), 0 0 16px rgba(0, 210, 196, 0.45);
+            box-shadow: 0 4px 18px rgba(15, 23, 42, 0.28), 0 0 14px rgba(29, 78, 216, 0.25);
             transition: transform 0.15s ease, box-shadow 0.15s ease;
             overflow: hidden !important;
         }}
         .st-key-agx_assistant_fab button:hover {{
             transform: scale(1.08);
-            box-shadow: 0 4px 22px rgba(0, 0, 0, 0.6), 0 0 24px rgba(0, 210, 196, 0.75);
+            box-shadow: 0 4px 22px rgba(15, 23, 42, 0.32), 0 0 20px rgba(29, 78, 216, 0.4);
         }}
         /* Buton üzerindeki metin/emoji etiketini tamamen gizle (logo görünsün) */
         .st-key-agx_assistant_fab button p,
@@ -105,44 +105,97 @@ def _assistant_css() -> str:
             color: transparent !important;
         }}
 
-        /* Popover içeriği (sohbet paneli) */
+        /* ---------- Popover içeriği (sohbet paneli) ----------
+           Uygulamanın geri kalanıyla aynı "açık, kurumsal" tasarım diline
+           taşındı; hafif mavimsi bir tonlamayla düz beyazdan ayrıştırıldı.
+           Tüm renkler !important ile sabitlendi ki genel Streamlit tema
+           ayarından (config.toml -> [theme] base) bağımsız çalışsın. */
         div[data-testid="stPopoverBody"] {{
-            min-width: 350px;
-            max-width: 370px;
-            background-color: #0D1526;
-            border: 1px solid #1E293F;
-            border-radius: 14px;
+            min-width: 360px;
+            max-width: 380px;
+            background: linear-gradient(180deg, #F3F7FF 0%, #FBFCFE 55%) !important;
+            border: 1px solid #DCE4F2 !important;
+            border-radius: 16px !important;
+            box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16) !important;
+            padding: 18px !important;
+        }}
+        div[data-testid="stPopoverBody"],
+        div[data-testid="stPopoverBody"] p,
+        div[data-testid="stPopoverBody"] span,
+        div[data-testid="stPopoverBody"] label,
+        div[data-testid="stPopoverBody"] div {{
+            color: #0F172A;
         }}
 
         .agx-assistant-header {{
             display: flex;
             align-items: center;
             gap: 8px;
-            margin-bottom: 2px;
+            margin-bottom: 4px;
         }}
         .agx-assistant-header span.title {{
-            font-size: 14px;
+            font-size: 13.5px;
             text-transform: uppercase;
             letter-spacing: 0.6px;
-            color: #93A5C7;
-            font-weight: 700;
+            color: #0F172A !important;
+            font-weight: 800;
         }}
         .agx-assistant-dot {{
             width: 8px;
             height: 8px;
             border-radius: 999px;
-            background: #00D2C4;
-            box-shadow: 0 0 8px rgba(0, 210, 196, 0.8);
+            background: #1D4ED8;
+            box-shadow: 0 0 6px rgba(29, 78, 216, 0.55);
+            flex-shrink: 0;
         }}
         .agx-assistant-sub {{
-            color: #8CA0C4;
+            color: #64748B !important;
             font-size: 12.5px;
-            margin: 0 0 10px 0;
+            margin: 0 0 12px 0;
+            line-height: 1.5;
+            padding-bottom: 12px;
+            border-bottom: 1px solid #E2E8F0;
         }}
+
+        /* Sohbet balonları (asistan + kullanıcı) */
         div[data-testid="stPopoverBody"] div[data-testid="stChatMessage"] {{
-            background-color: #101A30;
-            border: 1px solid #223051;
-            border-radius: 12px;
+            background-color: #EAF1FC !important;
+            border: 1px solid #D6E3F5 !important;
+            border-radius: 12px !important;
+        }}
+        div[data-testid="stPopoverBody"] div[data-testid="stChatMessage"] p,
+        div[data-testid="stPopoverBody"] div[data-testid="stChatMessage"] span,
+        div[data-testid="stPopoverBody"] div[data-testid="stChatMessage"] li {{
+            color: #0F172A !important;
+        }}
+        div[data-testid="stPopoverBody"] div[data-testid="stChatMessage"] strong {{
+            color: #1D4ED8 !important;
+        }}
+
+        /* Mesaj giriş kutusu — kenarlık eklendi, bir yazı alanı olduğu belli olsun */
+        div[data-testid="stPopoverBody"] div[data-testid="stTextInput"] input {{
+            background-color: #F5F8FE !important;
+            border: 1.5px solid #B9C7DE !important;
+            color: #0F172A !important;
+            border-radius: 10px !important;
+        }}
+        div[data-testid="stPopoverBody"] div[data-testid="stTextInput"] input::placeholder {{
+            color: #94A3B8 !important;
+            opacity: 1 !important;
+        }}
+        div[data-testid="stPopoverBody"] div[data-testid="stTextInput"] input:focus {{
+            border-color: #1D4ED8 !important;
+            box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14) !important;
+        }}
+        div[data-testid="stPopoverBody"] .stFormSubmitButton button {{
+            background-color: #1D4ED8 !important;
+            color: #FFFFFF !important;
+            border: none !important;
+            border-radius: 10px !important;
+            font-weight: 700 !important;
+        }}
+        div[data-testid="stPopoverBody"] .stFormSubmitButton button:hover {{
+            background-color: #1E40AF !important;
         }}
 
         /* Önerilen soru çipleri (küçük, yuvarlak butonlar) — sarmalı (flex) satır */
@@ -158,13 +211,14 @@ def _assistant_css() -> str:
             height: auto !important;
             min-height: 0 !important;
             width: auto !important;
-            border: 1px solid rgba(0, 210, 196, 0.4) !important;
-            background-color: rgba(0, 210, 196, 0.08) !important;
-            color: #93E8E1 !important;
+            border: 1px solid #BFDBFE !important;
+            background-color: #EFF6FF !important;
+            color: #1D4ED8 !important;
+            font-weight: 600 !important;
             white-space: nowrap !important;
         }}
         .st-key-agx_quick_chips button:hover {{
-            background-color: rgba(0, 210, 196, 0.18) !important;
+            background-color: #DBEAFE !important;
         }}
     </style>
     """
