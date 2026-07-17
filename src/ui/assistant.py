@@ -1,17 +1,3 @@
-"""
-src/ui/assistant.py
---------------------
-AGENTIX AI - Kamu Mevzuat & Karar Destek Asistanı (Chat modülü)
-
-Sayfanın SAĞ ALT köşesinde sabit duran (scroll ile hareket etmeyen),
-AGENTIX AI robot logosunu taşıyan yuvarlak bir simge olarak görünür.
-Tıklanınca üzerinde sohbet arayüzü açılan bir popover'dır.
-
-app.py içinden tek satırla çağrılır (sayfanın herhangi bir yerinde
-çağrılabilir, konumu CSS ile sabitlenmiştir):
-    from src.ui.assistant import render_ai_assistant
-    render_ai_assistant()
-"""
 
 import base64
 import random
@@ -24,13 +10,13 @@ import streamlit as st
 from src.database.db_manager import get_filtered_documents, evrak_detayi_getir
 
 # ---------------------------------------------------------------------------
-# Logo (assets/agentix_bot_icon.png) — projede birkaç olası konum denenir
+# Logo (assets/agentix_bot_icon.png) 
 # ---------------------------------------------------------------------------
 _HERE = Path(__file__).resolve()
 _ICON_CANDIDATES = [
-    _HERE.parent.parent / "assets" / "agentix_bot_icon.png",         # src/assets/...
-    _HERE.parent.parent.parent / "assets" / "agentix_bot_icon.png",  # <proje_kökü>/assets/...
-    _HERE.parent / "assets" / "agentix_bot_icon.png",                # src/ui/assets/...
+    _HERE.parent.parent / "assets" / "agentix_bot_icon.png",         
+    _HERE.parent.parent.parent / "assets" / "agentix_bot_icon.png",  
+    _HERE.parent / "assets" / "agentix_bot_icon.png",                
 ]
 
 
@@ -230,8 +216,6 @@ _WELCOME_MESSAGE = (
     "hakkında dilediğiniz soruyu sorabilirsiniz. Size nasıl yardımcı olabilirim?"
 )
 
-# Sohbet henüz yeni başlamışken (sadece karşılama mesajı varken) gösterilen,
-# tek tıkla sorulabilecek örnek sorular.
 _ONERILEN_SORULAR = [
     "Kaç evrak inceleniyor?",
     "KVKK maskeleme nasıl çalışıyor?",
@@ -332,16 +316,16 @@ def generate_assistant_response(user_query: str) -> str:
     """Kullanıcı sorgusuna göre hibrit cevap üretir (Evrak No / DB / KVKK / Mevzuat / Genel)."""
     query_lower = user_query.lower()
 
-    # 0) Belirli bir evrak numarası sorgusu ("EV-A1B2C3D4 ne durumda?")
+    
     evrak_no_eslesme = _EVRAK_NO_DESENI.search(user_query)
     if evrak_no_eslesme:
         return _evrak_sorgusu_cevapla(evrak_no_eslesme.group(0))
 
-    # 1) Veritabanı istatistik soruları
+    
     if any(k in query_lower for k in ["kaç", "istatistik", "durum", "evraklar", "veritabanı", "riskli"]):
         return f"Veritabanını sizin için analiz ettim: {get_db_stats_summary()}"
 
-    # 2) KVKK / veri maskeleme soruları
+
     if any(k in query_lower for k in ["kvkk", "maske", "tc kimlik", "telefon", "kişisel veri"]):
         return (
             "AGENTIX AI, dokümanlardaki T.C. Kimlik Numaralarını, telefon "
@@ -359,8 +343,7 @@ def generate_assistant_response(user_query: str) -> str:
             "ve kurumsal cevap taslakları hazırlar."
         )
 
-    # 4) Genel karar destek (gerçek entegrasyonda yerel Ollama/Llama3 çağrılır)
-    # response = ollama.chat(model="llama3", messages=[{"role": "user", "content": user_query}])
+ 
     fallback_responses = [
         "İlettiğiniz konuyu kamu evrak iş akışları çerçevesinde değerlendirdim. "
         "Bu tür evraklar genellikle Yazı İşleri Müdürlüğü tarafından işleme alınmalıdır.",
@@ -395,7 +378,7 @@ def render_ai_assistant() -> None:
                 unsafe_allow_html=True,
             )
 
-            # Sohbet henüz yeni başlamışken örnek soru çipleri göster
+
             if len(st.session_state.messages) == 1:
                 with st.container(key="agx_quick_chips"):
                     for soru in _ONERILEN_SORULAR:
@@ -408,7 +391,7 @@ def render_ai_assistant() -> None:
                     with st.chat_message(message["role"]):
                         st.markdown(message["content"])
 
-                # Bekleyen bir soru varsa, cevabı daktilo efektiyle üret
+           
                 bekleyen_soru = st.session_state.pop("agx_bekleyen_soru", None)
                 if bekleyen_soru:
                     with st.chat_message("assistant"):
@@ -417,9 +400,7 @@ def render_ai_assistant() -> None:
                         _yazarak_goster(yer_tutucu, yanit)
                     st.session_state.messages.append({"role": "assistant", "content": yanit})
 
-            # Not: st.chat_input popover/expander gibi kapanıp açılan
-            # bileşenlerin içinde güvenilir çalışmadığından, giriş için
-            # form + metin kutusu kullanılıyor (her ortamda stabil çalışır).
+ 
             with st.form("agx_assistant_form", clear_on_submit=True, border=False):
                 col_input, col_send = st.columns([5, 1])
                 with col_input:
