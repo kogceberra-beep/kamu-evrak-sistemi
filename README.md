@@ -233,7 +233,7 @@ Tarayıcı: `http://localhost:8501`
 | **Eylemler** | `Tamamlandı` (onay) veya `Reddedildi` (ret) |
 | **Veritabanı** | `durumu_guncelle(evrak_no, yeni_durum)` fonksiyonu ile güncelleme |
 
-> **⚠️ Varsayılan Test Şifresi:** `agentix2026`
+> **⚠️ Varsayılan Test Şifresi:** `**********`
 >
 > Bu şifre geliştirme ve test amaçlı kullanılmaktadır (kod içinde `os.environ.get("ADMIN_PASSWORD", "agentix2026")` yedek değeri olarak tanımlıdır). Üretim ortamında şifre yönetimi için `st.secrets` veya kurumsal SSO kullanılmalı, bu yedek değer kaldırılmalıdır.
 
